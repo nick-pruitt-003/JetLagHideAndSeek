@@ -72,9 +72,12 @@ export const sampleWeather = async (
         ) as [number, number, number, number]);
     const grid = weatherSampleGrid(bbox);
     const units = weatherUnitSystem();
+    // The pin can be dragged while the request is in flight; tie the
+    // reading to where it was actually taken.
+    const askedAt: [number, number] = [question.lng, question.lat];
     const values = await fetchWeatherValues(
         question.metric,
-        [...grid, [question.lng, question.lat]],
+        [...grid, askedAt],
         units,
         signal,
     );
@@ -93,9 +96,8 @@ export const sampleWeather = async (
         values[i] ?? interpolateWeather(known, lng, lat),
     ]);
     question.seekerValue =
-        seekerValue ??
-        interpolateWeather(question.samples, question.lng, question.lat);
-    question.seekerValueAt = [question.lng, question.lat];
+        seekerValue ?? interpolateWeather(question.samples, ...askedAt);
+    question.seekerValueAt = askedAt;
     question.units = units;
     question.fetchedAt = new Date().toISOString();
     return question;

@@ -122,7 +122,9 @@ export const ExpertThermometerPresets = ({
                         units: "miles",
                     }).geometry.coordinates as [number, number];
                     data.latB = lat;
-                    data.lngB = lng;
+                    // turf.destination can step past ±180°; the schema
+                    // rejects that, so wrap it back into range.
+                    data.lngB = ((((lng + 180) % 360) + 360) % 360) - 180;
                     questionModified();
                 },
             }))}
