@@ -36,6 +36,7 @@ import {
     normalizedOsmRefs,
     playableTerritoryDigest,
 } from "@/maps/questions/cache-key";
+import { degreeBandPolygon } from "@/maps/questions/degree-band";
 import {
     filterFacilityPointsByDisabledOsmRefs,
     fullFacilityPoints,
@@ -118,6 +119,8 @@ export const findMatchingPlaces = async (question: MatchingQuestion) => {
         case "same-landmass":
         case "same-zip":
         case "same-district":
+        case "same-latitude":
+        case "same-longitude":
             return [];
         case "airport": {
             return filterAirportsByDisabled(
@@ -243,6 +246,18 @@ export const determineMatchingBoundary = memoize(
             }
             case "custom-zone": {
                 boundary = question.geo;
+                break;
+            }
+            case "same-latitude":
+            case "same-longitude": {
+                boundary = degreeBandPolygon(
+                    question.type === "same-latitude"
+                        ? "latitude"
+                        : "longitude",
+                    question.lat,
+                    question.lng,
+                    question.degreeStep ?? 1,
+                );
                 break;
             }
             case "zone":
@@ -435,6 +450,7 @@ export const determineMatchingBoundary = memoize(
             lng: question.lng,
             cat: question.cat,
             geo: question.geo,
+            degreeStep: (question as { degreeStep?: number }).degreeStep,
             entirety: polyGeoJSON.get()
                 ? polyGeoJSON.get()
                 : mapGeoLocation.get(),

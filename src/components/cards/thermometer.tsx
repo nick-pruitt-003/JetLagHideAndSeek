@@ -2,6 +2,7 @@ import { useStore } from "@nanostores/react";
 import { distance, point } from "@turf/turf";
 
 import { QuestionCard } from "@/components/cards/base";
+import { ExpertThermometerPresets } from "@/components/cards/ExpertPresets";
 import {
     type QuestionCardComponentProps,
     questionCardControls,
@@ -152,6 +153,11 @@ export const ThermometerQuestionComponent = ({
                     />
                 </div>
             </SidebarMenuItem>
+
+            <ExpertThermometerPresets
+                data={data}
+                disabled={!data.drag || $isLoading}
+            />
 
             {distanceValue !== null && (
                 <div className="px-2 text-sm text-muted-foreground">

@@ -224,6 +224,7 @@ export const DraggableMarkers = () => {
                     case "tentacles":
                     case "matching":
                     case "measuring":
+                    case "weather":
                         return (
                             <ColoredMarker
                                 color={question.data.color}

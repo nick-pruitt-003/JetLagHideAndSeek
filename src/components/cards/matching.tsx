@@ -36,12 +36,15 @@ import { useTerritoryRefreshToken } from "@/hooks/use-territory-refresh-token";
 import {
     customInitPreference,
     displayHidingZones,
+    expertMode,
+    gameSize,
     hiderMode,
     isLoading,
     questionModified,
     trainStations,
     triggerLocalRefresh,
 } from "@/lib/context";
+import { EXPERT_MATCHING_TYPES, expertDegreeStep } from "@/lib/expert-mode";
 import { getSubwayLineRefOptionsFromGtfs } from "@/lib/transit/line-membership";
 import { cn } from "@/lib/utils";
 import { trainLineRefsForStation } from "@/maps/api/overpass";
@@ -151,14 +154,48 @@ function AirportPlayToggles({
  * read as a duplicate. Keep it in the schema so saved and shared games still
  * load, but only list it for a question that already uses it.
  */
-const matchingTypeMenuOptions = (current: string) => {
+const matchingTypeMenuOptions = (current: string, expert: boolean) => {
     const options = ungroupedTypeOptions(
         matchingQuestionSchema.options,
         "type",
     );
     if (current !== "same-admin-zone") delete options["same-admin-zone"];
-    return options;
+    return expert ? expertOnly(options, current) : options;
 };
+
+/**
+ * In Expert Mode, list only the types that implement an Expert matching
+ * question — plus whatever this question already uses, so an older
+ * question never shows a blank type.
+ */
+const expertOnly = (options: Record<string, string>, current: string) =>
+    Object.fromEntries(
+        Object.entries(options).filter(
+            ([value]) => EXPERT_MATCHING_TYPES.has(value) || value === current,
+        ),
+    );
+
+const expertGroups = (
+    groups: Record<
+        string,
+        { disabled: boolean; options: Record<string, string> }
+    >,
+    current: string,
+) =>
+    Object.fromEntries(
+        Object.entries(groups)
+            .map(
+                ([label, group]) =>
+                    [
+                        label,
+                        {
+                            ...group,
+                            options: expertOnly(group.options, current),
+                        },
+                    ] as const,
+            )
+            .filter(([, group]) => Object.keys(group.options).length > 0),
+    );
 
 export const MatchingQuestionComponent = ({
     data,
@@ -172,6 +209,8 @@ export const MatchingQuestionComponent = ({
     const $isLoading = useStore(isLoading);
     const $customInitPref = useStore(customInitPreference);
     const $trainStations = useStore(trainStations);
+    const $expertMode = useStore(expertMode);
+    const $gameSize = useStore(gameSize);
     const [customDialogOpen, setCustomDialogOpen] = React.useState(false);
     const [pendingCustomType, setPendingCustomType] = React.useState<
         "custom-zone" | "custom-points" | null
@@ -425,6 +464,27 @@ export const MatchingQuestionComponent = ({
                 </span>
             );
             break;
+        case "same-latitude":
+        case "same-longitude":
+            questionSpecific = (
+                <SidebarMenuItem className={MENU_ITEM_CLASSNAME}>
+                    <Select
+                        trigger="Precision"
+                        options={{
+                            "1": "Whole degree (large games)",
+                            "0.1": "Tenth of a degree (small/medium)",
+                        }}
+                        value={String(data.degreeStep ?? 1)}
+                        onValueChange={(value) =>
+                            questionModified(
+                                (data.degreeStep = value === "0.1" ? 0.1 : 1),
+                            )
+                        }
+                        disabled={!data.drag || $isLoading}
+                    />
+                </SidebarMenuItem>
+            );
+            break;
         case "same-district":
             questionSpecific = (
                 <span className="px-2 text-center text-orange-500">
@@ -589,12 +649,17 @@ export const MatchingQuestionComponent = ({
             <SidebarMenuItem className={MENU_ITEM_CLASSNAME}>
                 <Select
                     trigger="Matching Type"
-                    options={matchingTypeMenuOptions(data.type)}
-                    groups={groupedTypeOptions(
-                        matchingQuestionSchema.options,
-                        "type",
-                        { disabled: !$displayHidingZones },
-                    )}
+                    options={matchingTypeMenuOptions(data.type, $expertMode)}
+                    groups={(() => {
+                        const groups = groupedTypeOptions(
+                            matchingQuestionSchema.options,
+                            "type",
+                            { disabled: !$displayHidingZones },
+                        );
+                        return $expertMode
+                            ? expertGroups(groups, data.type)
+                            : groups;
+                    })()}
                     value={data.type}
                     onValueChange={async (value) => {
                         if (
@@ -615,6 +680,16 @@ export const MatchingQuestionComponent = ({
                             );
                             questionModified();
                             return;
+                        }
+
+                        if (
+                            value === "same-latitude" ||
+                            value === "same-longitude"
+                        ) {
+                            const withStep = data as { degreeStep?: 1 | 0.1 };
+                            withStep.degreeStep = $expertMode
+                                ? expertDegreeStep($gameSize)
+                                : (withStep.degreeStep ?? 1);
                         }
 
                         if (value === "same-length-station") {

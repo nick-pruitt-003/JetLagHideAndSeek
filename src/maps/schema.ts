@@ -305,9 +305,21 @@ const ordinaryMatchingQuestionSchema = baseMatchingQuestionSchema.extend({
             z
                 .literal("major-city")
                 .describe("Major City (1,000,000+ people) In Zone Question"),
+            z
+                .literal("same-latitude")
+                .describe("Same Degree of Latitude Question"),
+            z
+                .literal("same-longitude")
+                .describe("Same Degree of Longitude Question"),
             ...fullFacilityLiterals,
         ])
         .default("pick-type"),
+    /**
+     * Band width for the latitude/longitude types: 1 (whole degree, large
+     * games) or 0.1 (next significant figure, small/medium games). Optional
+     * so the other types don't carry it in saved JSON.
+     */
+    degreeStep: z.union([z.literal(1), z.literal(0.1)]).optional(),
 });
 
 const zoneMatchingQuestionsSchema = baseMatchingQuestionSchema.extend({
@@ -422,6 +434,31 @@ export const measuringQuestionSchema = z.union([
     homeGameMeasuringQuestionsSchema.describe("Hiding Zone Mode"),
 ]);
 
+export const weatherMetricSchema = z.enum([
+    "temperature",
+    "wind_speed",
+    "air_quality",
+    "rain_chance",
+    "humidity",
+]);
+
+/**
+ * Expert Mode weather question: "Is your ___ higher or lower than mine?"
+ * `samples` is a snapshot of the metric over the play area taken when the
+ * question was asked, so the shaded answer doesn't drift as weather changes.
+ */
+const weatherQuestionSchema = ordinaryBaseQuestionSchema.extend({
+    metric: weatherMetricSchema.default("temperature"),
+    /** True when the hider's value is higher than the seekers'. */
+    higher: z.boolean().default(true),
+    /** Seekers' value; defaults to the sampled value at their pin. */
+    seekerValue: z.number().nullable().default(null),
+    /** [lng, lat, value] samples on a grid over the play area. */
+    samples: z.array(z.tuple([z.number(), z.number(), z.number()])).default([]),
+    /** ISO time the samples were fetched. */
+    fetchedAt: z.string().nullable().default(null),
+});
+
 export const questionSchema = z.union([
     z.object({
         id: z.literal("radius"),
@@ -448,12 +485,19 @@ export const questionSchema = z.union([
         key: z.number().default(Math.random),
         data: matchingQuestionSchema,
     }),
+    z.object({
+        id: z.literal("weather"),
+        key: z.number().default(Math.random),
+        data: weatherQuestionSchema,
+    }),
 ]);
 
 export const questionsSchema = z.array(questionSchema);
 
 export type Units = z.infer<typeof unitsSchema>;
 export type RadiusQuestion = z.infer<typeof radiusQuestionSchema>;
+export type WeatherQuestion = z.infer<typeof weatherQuestionSchema>;
+export type WeatherMetric = z.infer<typeof weatherMetricSchema>;
 export type ThermometerQuestion = z.infer<typeof thermometerQuestionSchema>;
 export type TentacleQuestion = z.infer<typeof tentacleQuestionSchema>;
 export type APILocations = z.infer<typeof apiLocationSchema>;

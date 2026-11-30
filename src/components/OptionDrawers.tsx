@@ -32,7 +32,10 @@ import {
     disabledStations,
     displayHidingZonesOptions,
     enableBusHubs,
+    expertMode,
     followMe,
+    type GameSize,
+    gameSize,
     hiderMode,
     hidingRadius,
     hidingRadiusUnits,
@@ -58,6 +61,7 @@ import {
     triggerLocalRefresh,
     useCustomStations,
 } from "@/lib/context";
+import { expertHidingRadius, GAME_SIZE_LABELS } from "@/lib/expert-mode";
 import { parseReachabilityPayload } from "@/lib/share/reachability-payload";
 import { cn, compress, decompress, shareOrFallback } from "@/lib/utils";
 import { questionsSchema } from "@/maps/schema";
@@ -75,6 +79,11 @@ const PASTEBIN_URL_PARAM = "pb";
  */
 const MAX_QUERY_SHARE_URL = 2000;
 
+/** Expert zones are ¼ mi (small/medium) or ½ mi (large) [p.6]. */
+const applyExpertHidingRadius = (size: GameSize) => {
+    hidingRadius.set(expertHidingRadius(size, hidingRadiusUnits.get()));
+};
+
 export const OptionDrawers = ({ className }: { className?: string }) => {
     useStore(triggerLocalRefresh);
     const $defaultCustomQuestions = useStore(defaultCustomQuestions);
@@ -90,6 +99,8 @@ export const OptionDrawers = ({ className }: { className?: string }) => {
     const $cartoApiKey = useStore(cartoApiKey);
     const $followMe = useStore(followMe);
     const $customInitPref = useStore(customInitPreference);
+    const $expertMode = useStore(expertMode);
+    const $gameSize = useStore(gameSize);
     const lastDefaultUnitRef = useRef($defaultUnit);
     const hasSyncedInitialUnitRef = useRef(false);
     const [isOptionsOpen, setIsOptionsOpen] = useState(false);
@@ -234,6 +245,16 @@ export const OptionDrawers = ({ className }: { className?: string }) => {
 
             if (geojson.hidingRadius !== null) {
                 hidingRadius.set(geojson.hidingRadius);
+            }
+
+            // Sent only when Expert Mode is on, so its absence means classic.
+            expertMode.set(geojson.expertMode === true);
+            if (
+                geojson.gameSize === "small" ||
+                geojson.gameSize === "medium" ||
+                geojson.gameSize === "large"
+            ) {
+                gameSize.set(geojson.gameSize);
             }
 
             if (geojson.zoneOptions) {
@@ -484,6 +505,43 @@ export const OptionDrawers = ({ className }: { className?: string }) => {
                                     </label>
                                 </Button>
                             </div>
+                            <Separator className="bg-slate-300 w-[280px]" />
+                            <label className="flex flex-row items-center gap-2 cursor-pointer text-2xl font-semibold font-poppins">
+                                Expert Mode?
+                                <Checkbox
+                                    checked={$expertMode}
+                                    onCheckedChange={() => {
+                                        const next = !$expertMode;
+                                        expertMode.set(next);
+                                        if (next) {
+                                            applyExpertHidingRadius($gameSize);
+                                        }
+                                    }}
+                                />
+                            </label>
+                            {$expertMode && (
+                                <>
+                                    <Label>Expert game size</Label>
+                                    <Select
+                                        trigger="Game size"
+                                        options={GAME_SIZE_LABELS}
+                                        value={$gameSize}
+                                        onValueChange={(v) => {
+                                            gameSize.set(v as GameSize);
+                                            applyExpertHidingRadius(
+                                                v as GameSize,
+                                            );
+                                        }}
+                                    />
+                                    <p className="text-xs text-muted-foreground w-[280px] text-center">
+                                        Sets the hiding zone (¼ mi small/medium,
+                                        ½ mi large), hides Tentacles and
+                                        Measuring, adds Weather, and offers the
+                                        Expert radar, thermometer and matching
+                                        lists. Existing questions are kept.
+                                    </p>
+                                </>
+                            )}
                             <Separator className="bg-slate-300 w-[280px]" />
                             <Label>Default Unit</Label>
                             <UnitSelect

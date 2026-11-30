@@ -451,6 +451,27 @@ export const hidingRadiusUnits = persistentAtom<Units>(
         decode: JSON.parse,
     },
 );
+/** Hide and Seek: Expert Mode rules (question lists, presets, zone size). */
+export const expertMode = persistentAtom<boolean>(
+    gameKey("expertMode"),
+    false,
+    {
+        encode: JSON.stringify,
+        decode: JSON.parse,
+    },
+);
+export type GameSize = "small" | "medium" | "large";
+export const gameSize = persistentAtom<GameSize>(
+    gameKey("gameSize"),
+    "medium",
+    {
+        encode: JSON.stringify,
+        decode: (x) => {
+            const v = JSON.parse(x);
+            return v === "small" || v === "large" ? v : "medium";
+        },
+    },
+);
 export const disabledStations = persistentAtom<string[]>(
     gameKey("disabledStations"),
     [],
@@ -537,6 +558,8 @@ export const hidingZone = computed(
         reachabilityDepartureCustomISO,
         reachabilitySelectedSystemIds,
         reachabilityOverrides,
+        expertMode,
+        gameSize,
     ],
     (
         q,
@@ -561,7 +584,14 @@ export const hidingZone = computed(
         $departureCustomISO,
         $selectedSystemIds,
         $overrides,
+        $expertMode,
+        $gameSize,
     ) => {
+        // Only ship the Expert Mode fields when it is on, so classic games
+        // produce the same payload as before.
+        const expert = $expertMode
+            ? { expertMode: true, gameSize: $gameSize }
+            : {};
         // Build the (optional) reachability share block. Omitted entirely
         // when every field is still at its default — a sharer who has
         // never touched Phase 4 ships the exact same payload they would
@@ -592,6 +622,7 @@ export const hidingZone = computed(
                 permanentOverlay: $permanentOverlay,
                 startingLocation: $startingLocation,
                 ...(reachability ? { reachability } : {}),
+                ...expert,
             };
         } else {
             const $loc = structuredClone(loc);
@@ -612,6 +643,7 @@ export const hidingZone = computed(
                 permanentOverlay: $permanentOverlay,
                 startingLocation: $startingLocation,
                 ...(reachability ? { reachability } : {}),
+                ...expert,
             };
         }
     },
