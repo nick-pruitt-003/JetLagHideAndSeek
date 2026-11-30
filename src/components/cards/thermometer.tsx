@@ -118,14 +118,13 @@ export const ThermometerQuestionComponent = ({
                         value={data.colorA}
                         options={{ ...ICON_COLOR_LABELS }}
                         disabled={!data.drag || $isLoading}
-                        onValueChange={(c) =>
-                            questionModified(() => {
-                                data.colorA = c;
-                                if (data.colorB === c) {
-                                    data.colorB = firstPinColorNot(c);
-                                }
-                            })
-                        }
+                        onValueChange={(c) => {
+                            data.colorA = c;
+                            if (data.colorB === c) {
+                                data.colorB = firstPinColorNot(c);
+                            }
+                            questionModified();
+                        }}
                     />
                 </div>
             </SidebarMenuItem>
@@ -142,14 +141,13 @@ export const ThermometerQuestionComponent = ({
                         value={data.colorB}
                         options={{ ...ICON_COLOR_LABELS }}
                         disabled={!data.drag || $isLoading}
-                        onValueChange={(c) =>
-                            questionModified(() => {
-                                data.colorB = c;
-                                if (data.colorA === c) {
-                                    data.colorA = firstPinColorNot(c);
-                                }
-                            })
-                        }
+                        onValueChange={(c) => {
+                            data.colorB = c;
+                            if (data.colorA === c) {
+                                data.colorA = firstPinColorNot(c);
+                            }
+                            questionModified();
+                        }}
                     />
                 </div>
             </SidebarMenuItem>

@@ -1,6 +1,7 @@
 import * as turf from "@turf/turf";
 import { describe, expect, it } from "vitest";
 
+import { hiderMode } from "@/lib/context";
 import {
     EXPERT_RADAR_PRESETS,
     expertDegreeStep,
@@ -12,9 +13,11 @@ import {
     degreeBandPolygon,
 } from "@/maps/questions/degree-band";
 import {
+    hiderifyWeather,
     interpolateWeather,
     weatherRegion,
     weatherSampleGrid,
+    weatherThreshold,
 } from "@/maps/questions/weather";
 import type { WeatherQuestion } from "@/maps/schema";
 
@@ -124,6 +127,8 @@ describe("weather questions", () => {
             metric: "temperature",
             higher,
             seekerValue,
+            seekerValueAt: [-73.5, 40.5],
+            units: "imperial",
             samples,
             fetchedAt: null,
         };
@@ -154,5 +159,40 @@ describe("weather questions", () => {
         const q = question(5, true);
         const [lng, lat, value] = q.samples[7]!;
         expect(interpolateWeather(q.samples, lng, lat)).toBe(value);
+    });
+
+    it("uses the sampled value once the seekers' pin moves", () => {
+        const q = question(5, true);
+        expect(weatherThreshold(q)).toBe(5);
+        q.lng = -73.2;
+        expect(weatherThreshold(q)).toBeCloseTo(
+            interpolateWeather(q.samples, -73.2, 40.5),
+        );
+    });
+
+    it("keeps a tied plateau when the seekers read the maximum", () => {
+        const q = question(0, true);
+        const max = Math.max(...q.samples.map(([, , v]) => v));
+        // Flatten the eastern column to the maximum and tie the seekers to it.
+        q.samples = q.samples.map(([lng, lat, v]) => [
+            lng,
+            lat,
+            lng > -73.1 ? max : v,
+        ]);
+        q.seekerValue = max;
+        expect(weatherRegion(q, true)).not.toBeNull();
+    });
+
+    it("answers for the hider from the same region the map keeps", () => {
+        const q = question(5, true);
+        for (const lng of [-73.95, -73.6, -73.5, -73.45, -73.05]) {
+            hiderMode.set({ latitude: 40.5, longitude: lng });
+            hiderifyWeather(q);
+            const kept = weatherRegion(q, q.higher)!;
+            expect(
+                turf.booleanPointInPolygon(turf.point([lng, 40.5]), kept),
+            ).toBe(true);
+        }
+        hiderMode.set(false);
     });
 });

@@ -534,6 +534,31 @@ export const deleteCustomPreset = (id: string) => {
     customPresets.set(customPresets.get().filter((p) => p.id !== id));
 };
 
+/**
+ * An imported game's geometry object can carry the `expertMode`/`gameSize`
+ * it was shared with. Drop them so the payload reflects only the current
+ * Expert setting (added back below when it is on).
+ */
+const withoutExpertFields = <T extends object>(source: T): T => {
+    const copy = { ...source } as T & {
+        expertMode?: unknown;
+        gameSize?: unknown;
+    };
+    delete copy.expertMode;
+    delete copy.gameSize;
+    if (
+        "properties" in copy &&
+        copy.properties &&
+        typeof copy.properties === "object"
+    ) {
+        const props = { ...(copy.properties as Record<string, unknown>) };
+        delete props.expertMode;
+        delete props.gameSize;
+        (copy as { properties: unknown }).properties = props;
+    }
+    return copy;
+};
+
 export const hidingZone = computed(
     [
         questions,
@@ -608,7 +633,7 @@ export const hidingZone = computed(
 
         if (geo !== null) {
             return {
-                ...geo,
+                ...withoutExpertFields(geo),
                 questions: q,
                 disabledStations: disabledStations,
                 hidingRadius: radius,
@@ -625,7 +650,7 @@ export const hidingZone = computed(
                 ...expert,
             };
         } else {
-            const $loc = structuredClone(loc);
+            const $loc = withoutExpertFields(structuredClone(loc));
             $loc.properties.isHidingZone = true;
             $loc.properties.questions = q;
             return {

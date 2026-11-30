@@ -81,11 +81,11 @@ export const ExpertRadarPresets = ({
                 return {
                     label: preset.label,
                     selected: data.radius === radius && data.unit === unit,
-                    onClick: () =>
-                        questionModified(() => {
-                            data.radius = radius;
-                            data.unit = unit;
-                        }),
+                    onClick: () => {
+                        data.radius = radius;
+                        data.unit = unit;
+                        questionModified();
+                    },
                 };
             })}
         />
@@ -117,17 +117,14 @@ export const ExpertThermometerPresets = ({
             chips={EXPERT_THERMOMETER_MILES[$gameSize].map((miles) => ({
                 label: `${miles} mi`,
                 selected: Math.abs(current - miles) < 0.01,
-                onClick: () =>
-                    questionModified(() => {
-                        const [lng, lat] = turf.destination(
-                            start,
-                            miles,
-                            bearing,
-                            { units: "miles" },
-                        ).geometry.coordinates as [number, number];
-                        data.latB = lat;
-                        data.lngB = lng;
-                    }),
+                onClick: () => {
+                    const [lng, lat] = turf.destination(start, miles, bearing, {
+                        units: "miles",
+                    }).geometry.coordinates as [number, number];
+                    data.latB = lat;
+                    data.lngB = lng;
+                    questionModified();
+                },
             }))}
         />
     );

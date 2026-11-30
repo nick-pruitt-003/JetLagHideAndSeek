@@ -453,6 +453,13 @@ const weatherQuestionSchema = ordinaryBaseQuestionSchema.extend({
     higher: z.boolean().default(true),
     /** Seekers' value; defaults to the sampled value at their pin. */
     seekerValue: z.number().nullable().default(null),
+    /**
+     * [lng, lat] where `seekerValue` applies. Once the pin moves away the
+     * sampled value at the new spot is used instead.
+     */
+    seekerValueAt: z.tuple([z.number(), z.number()]).nullable().default(null),
+    /** Unit system the snapshot was fetched in (°F/mph vs °C/km/h). */
+    units: z.enum(["imperial", "metric"]).nullable().default(null),
     /** [lng, lat, value] samples on a grid over the play area. */
     samples: z.array(z.tuple([z.number(), z.number(), z.number()])).default([]),
     /** ISO time the samples were fetched. */

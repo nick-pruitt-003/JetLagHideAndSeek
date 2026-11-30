@@ -71,21 +71,32 @@ export const sampleWeather = async (
             })!,
         ) as [number, number, number, number]);
     const grid = weatherSampleGrid(bbox);
+    const units = weatherUnitSystem();
     const values = await fetchWeatherValues(
         question.metric,
         [...grid, [question.lng, question.lat]],
-        weatherUnitSystem(),
+        units,
         signal,
     );
     const seekerValue = values.pop() ?? null;
-    const samples = grid.flatMap(([lng, lat], i) =>
-        values[i] === null ? [] : [[lng, lat, values[i]!] as const],
+    const known: WeatherQuestion["samples"] = grid.flatMap(([lng, lat], i) =>
+        values[i] === null ? [] : [[lng, lat, values[i]!]],
     );
-    if (samples.length < 4) {
+    if (known.length < 4) {
         throw new Error("Open-Meteo returned no data for this area");
     }
-    question.samples = samples.map(([lng, lat, v]) => [lng, lat, v]);
-    question.seekerValue = seekerValue;
+    // Keep every grid cell, filling gaps from the known readings, so the
+    // contour grid always spans the full, evenly spaced sampled area.
+    question.samples = grid.map(([lng, lat], i) => [
+        lng,
+        lat,
+        values[i] ?? interpolateWeather(known, lng, lat),
+    ]);
+    question.seekerValue =
+        seekerValue ??
+        interpolateWeather(question.samples, question.lng, question.lat);
+    question.seekerValueAt = [question.lng, question.lat];
+    question.units = units;
     question.fetchedAt = new Date().toISOString();
     return question;
 };
@@ -137,10 +148,22 @@ const sampleFeatureGrid = (
     return turf.featureCollection(features);
 };
 
-/** The seekers' value used as the contour level. */
-const threshold = (question: WeatherQuestion) =>
-    question.seekerValue ??
-    interpolateWeather(question.samples, question.lng, question.lat);
+/**
+ * The seekers' value used as the contour level: the stored reading while
+ * the pin is where that reading was taken, otherwise the sampled value at
+ * the pin's current spot (so dragging the pin never leaves a stale value).
+ */
+export const weatherThreshold = (question: WeatherQuestion) => {
+    const at = question.seekerValueAt;
+    const pinUnmoved =
+        at !== null &&
+        Math.abs(at[0] - question.lng) < 1e-9 &&
+        Math.abs(at[1] - question.lat) < 1e-9;
+    return question.seekerValue !== null && pinUnmoved
+        ? question.seekerValue
+        : interpolateWeather(question.samples, question.lng, question.lat);
+};
+const threshold = weatherThreshold;
 
 /**
  * Area where the metric is higher (or lower) than the seekers' value,
@@ -159,9 +182,10 @@ export const weatherRegion = (
     const max = Math.max(...values);
     const extent = turf.bboxPolygon(turf.bbox(grid));
 
-    // Everything sits on one side of the seekers' value.
-    if (level <= min) return higher ? extent : null;
-    if (level >= max) return higher ? null : extent;
+    // Everything sits strictly on one side of the seekers' value. Equality
+    // falls through to the contouring so a tied plateau is kept.
+    if (level < min) return higher ? extent : null;
+    if (level > max) return higher ? null : extent;
 
     const bands = turf.isobands(
         grid,
@@ -204,15 +228,15 @@ export const hiderifyWeather = (question: WeatherQuestion) => {
     const $hiderMode = hiderMode.get();
     if ($hiderMode === false || !question.samples.length) return question;
 
-    const hiderValue = interpolateWeather(
-        question.samples,
-        $hiderMode.longitude,
-        $hiderMode.latitude,
-    );
-    // On a tie the hider may pick either answer [p.29]; keep the current one.
-    if (hiderValue !== threshold(question)) {
-        question.higher = hiderValue > threshold(question);
-    }
+    // Answer from the same contoured region the map eliminates with, so the
+    // hider's own spot is never shaded out by their answer.
+    const higherRegion = weatherRegion(question, true);
+    question.higher =
+        higherRegion !== null &&
+        turf.booleanPointInPolygon(
+            turf.point([$hiderMode.longitude, $hiderMode.latitude]),
+            higherRegion,
+        );
     return question;
 };
 

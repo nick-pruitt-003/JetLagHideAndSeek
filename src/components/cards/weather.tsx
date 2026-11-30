@@ -27,7 +27,11 @@ import {
     triggerLocalRefresh,
 } from "@/lib/context";
 import { WEATHER_METRIC_LABELS, weatherMetricUnit } from "@/maps/api/weather";
-import { sampleWeather, weatherUnitSystem } from "@/maps/questions/weather";
+import {
+    sampleWeather,
+    weatherThreshold,
+    weatherUnitSystem,
+} from "@/maps/questions/weather";
 import type { WeatherMetric, WeatherQuestion } from "@/maps/schema";
 
 export const WeatherQuestionComponent = ({
@@ -41,7 +45,14 @@ export const WeatherQuestionComponent = ({
     const $isLoading = useStore(isLoading);
     const label = useQuestionLabel("weather", questionKey);
     const [fetching, setFetching] = React.useState(false);
-    const unit = weatherMetricUnit(data.metric, weatherUnitSystem());
+    // Label in the units the snapshot was fetched in, not today's default.
+    const unit = weatherMetricUnit(
+        data.metric,
+        data.units ?? weatherUnitSystem(),
+    );
+    const shownValue = data.samples.length
+        ? Math.round(weatherThreshold(data) * 10) / 10
+        : data.seekerValue;
 
     const refresh = React.useCallback(async () => {
         setFetching(true);
@@ -89,6 +100,8 @@ export const WeatherQuestionComponent = ({
                         data.metric = metric;
                         data.samples = [];
                         data.seekerValue = null;
+                        data.seekerValueAt = null;
+                        data.units = null;
                         data.fetchedAt = null;
                         autoFetched.current = false;
                         questionModified();
@@ -113,11 +126,17 @@ export const WeatherQuestionComponent = ({
                     <Input
                         type="number"
                         className="rounded-md p-2"
-                        value={data.seekerValue ?? ""}
+                        value={
+                            shownValue === null || Number.isNaN(shownValue)
+                                ? ""
+                                : shownValue
+                        }
                         placeholder="Fetching…"
                         onChange={(e) => {
                             const v = parseFloat(e.target.value);
                             if (!Number.isFinite(v)) return;
+                            // A typed value belongs to the pin's current spot.
+                            data.seekerValueAt = [data.lng, data.lat];
                             questionModified((data.seekerValue = v));
                         }}
                         disabled={locked}
