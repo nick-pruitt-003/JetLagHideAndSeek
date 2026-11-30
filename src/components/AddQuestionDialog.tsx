@@ -14,6 +14,7 @@ import { SidebarMenuButton } from "@/components/ui/sidebar-l";
 import {
     addQuestion,
     defaultCustomQuestions,
+    expertMode,
     isLoading,
     leafletMapContext,
 } from "@/lib/context";
@@ -24,6 +25,8 @@ export const AddQuestionDialog = ({
     children: React.ReactNode;
 }) => {
     const $isLoading = useStore(isLoading);
+    // Expert Mode drops Tentacles and Measuring and adds Weather [p.2].
+    const $expertMode = useStore(expertMode);
     const [open, setOpen] = React.useState(false);
 
     const runAddRadius = () => {
@@ -102,6 +105,17 @@ export const AddQuestionDialog = ({
         return true;
     };
 
+    const runAddWeather = () => {
+        const map = leafletMapContext.get();
+        if (!map) return false;
+        const center = map.getCenter();
+        addQuestion({
+            id: "weather",
+            data: { lat: center.lat, lng: center.lng },
+        });
+        return true;
+    };
+
     const runPasteQuestion = async () => {
         if (!navigator || !navigator.clipboard) {
             toast.error("Clipboard API not supported in your browser");
@@ -161,14 +175,16 @@ export const AddQuestionDialog = ({
                     >
                         Add Thermometer
                     </SidebarMenuButton>
-                    <SidebarMenuButton
-                        onClick={() => {
-                            if (runAddTentacles()) setOpen(false);
-                        }}
-                        disabled={$isLoading}
-                    >
-                        Add Tentacles
-                    </SidebarMenuButton>
+                    {!$expertMode && (
+                        <SidebarMenuButton
+                            onClick={() => {
+                                if (runAddTentacles()) setOpen(false);
+                            }}
+                            disabled={$isLoading}
+                        >
+                            Add Tentacles
+                        </SidebarMenuButton>
+                    )}
                     <SidebarMenuButton
                         onClick={() => {
                             if (runAddMatching()) setOpen(false);
@@ -177,13 +193,23 @@ export const AddQuestionDialog = ({
                     >
                         Add Matching
                     </SidebarMenuButton>
+                    {!$expertMode && (
+                        <SidebarMenuButton
+                            onClick={() => {
+                                if (runAddMeasuring()) setOpen(false);
+                            }}
+                            disabled={$isLoading}
+                        >
+                            Add Measuring
+                        </SidebarMenuButton>
+                    )}
                     <SidebarMenuButton
                         onClick={() => {
-                            if (runAddMeasuring()) setOpen(false);
+                            if (runAddWeather()) setOpen(false);
                         }}
                         disabled={$isLoading}
                     >
-                        Add Measuring
+                        Add Weather
                     </SidebarMenuButton>
                     <SidebarMenuButton
                         onClick={async () => {

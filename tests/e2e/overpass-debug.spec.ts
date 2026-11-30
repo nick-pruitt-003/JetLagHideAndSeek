@@ -63,15 +63,22 @@ way(bn.originNodes)->.nodeWays;
 (.routes;>;);
 out tags;
 `;
-    const parserProbeResult = await page.request.post(
-        "https://overpass-api.de/api/interpreter",
-        {
-            form: {
-                data: parserProbe,
+    // A diagnostic probe of the public server: it logs, it doesn't assert.
+    // overpass-api.de sometimes refuses CI runners outright
+    // (ECONNREFUSED), which says nothing about this app, so log and move on.
+    try {
+        const parserProbeResult = await page.request.post(
+            "https://overpass-api.de/api/interpreter",
+            {
+                form: {
+                    data: parserProbe,
+                },
             },
-        },
-    );
-    const parserProbeText = await parserProbeResult.text();
-    console.log(`Probe status: ${parserProbeResult.status()}`);
-    console.log(parserProbeText.slice(0, 500));
+        );
+        const parserProbeText = await parserProbeResult.text();
+        console.log(`Probe status: ${parserProbeResult.status()}`);
+        console.log(parserProbeText.slice(0, 500));
+    } catch (error) {
+        console.log(`Probe skipped, overpass-api.de unreachable: ${error}`);
+    }
 });

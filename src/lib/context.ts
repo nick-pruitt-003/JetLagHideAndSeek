@@ -451,6 +451,27 @@ export const hidingRadiusUnits = persistentAtom<Units>(
         decode: JSON.parse,
     },
 );
+/** Hide and Seek: Expert Mode rules (question lists, presets, zone size). */
+export const expertMode = persistentAtom<boolean>(
+    gameKey("expertMode"),
+    false,
+    {
+        encode: JSON.stringify,
+        decode: JSON.parse,
+    },
+);
+export type GameSize = "small" | "medium" | "large";
+export const gameSize = persistentAtom<GameSize>(
+    gameKey("gameSize"),
+    "medium",
+    {
+        encode: JSON.stringify,
+        decode: (x) => {
+            const v = JSON.parse(x);
+            return v === "small" || v === "large" ? v : "medium";
+        },
+    },
+);
 export const disabledStations = persistentAtom<string[]>(
     gameKey("disabledStations"),
     [],
@@ -513,6 +534,31 @@ export const deleteCustomPreset = (id: string) => {
     customPresets.set(customPresets.get().filter((p) => p.id !== id));
 };
 
+/**
+ * An imported game's geometry object can carry the `expertMode`/`gameSize`
+ * it was shared with. Drop them so the payload reflects only the current
+ * Expert setting (added back below when it is on).
+ */
+const withoutExpertFields = <T extends object>(source: T): T => {
+    const copy = { ...source } as T & {
+        expertMode?: unknown;
+        gameSize?: unknown;
+    };
+    delete copy.expertMode;
+    delete copy.gameSize;
+    if (
+        "properties" in copy &&
+        copy.properties &&
+        typeof copy.properties === "object"
+    ) {
+        const props = { ...(copy.properties as Record<string, unknown>) };
+        delete props.expertMode;
+        delete props.gameSize;
+        (copy as { properties: unknown }).properties = props;
+    }
+    return copy;
+};
+
 export const hidingZone = computed(
     [
         questions,
@@ -537,6 +583,8 @@ export const hidingZone = computed(
         reachabilityDepartureCustomISO,
         reachabilitySelectedSystemIds,
         reachabilityOverrides,
+        expertMode,
+        gameSize,
     ],
     (
         q,
@@ -561,7 +609,14 @@ export const hidingZone = computed(
         $departureCustomISO,
         $selectedSystemIds,
         $overrides,
+        $expertMode,
+        $gameSize,
     ) => {
+        // Only ship the Expert Mode fields when it is on, so classic games
+        // produce the same payload as before.
+        const expert = $expertMode
+            ? { expertMode: true, gameSize: $gameSize }
+            : {};
         // Build the (optional) reachability share block. Omitted entirely
         // when every field is still at its default — a sharer who has
         // never touched Phase 4 ships the exact same payload they would
@@ -578,7 +633,7 @@ export const hidingZone = computed(
 
         if (geo !== null) {
             return {
-                ...geo,
+                ...withoutExpertFields(geo),
                 questions: q,
                 disabledStations: disabledStations,
                 hidingRadius: radius,
@@ -592,9 +647,10 @@ export const hidingZone = computed(
                 permanentOverlay: $permanentOverlay,
                 startingLocation: $startingLocation,
                 ...(reachability ? { reachability } : {}),
+                ...expert,
             };
         } else {
-            const $loc = structuredClone(loc);
+            const $loc = withoutExpertFields(structuredClone(loc));
             $loc.properties.isHidingZone = true;
             $loc.properties.questions = q;
             return {
@@ -612,6 +668,7 @@ export const hidingZone = computed(
                 permanentOverlay: $permanentOverlay,
                 startingLocation: $startingLocation,
                 ...(reachability ? { reachability } : {}),
+                ...expert,
             };
         }
     },

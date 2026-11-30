@@ -844,6 +844,18 @@ export const Map = ({ className }: { className?: string }) => {
                         },
                     },
                     {
+                        text: "Add Weather",
+                        callback: (e: any) => {
+                            addQuestion({
+                                id: "weather",
+                                data: {
+                                    lat: e.latlng.lat,
+                                    lng: e.latlng.lng,
+                                },
+                            });
+                        },
+                    },
+                    {
                         text: "Set starting location",
                         callback: (e: any) => {
                             startingLocation.set({

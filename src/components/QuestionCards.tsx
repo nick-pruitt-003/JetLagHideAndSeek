@@ -6,6 +6,7 @@ import { RadiusQuestionComponent } from "@/components/cards/radius";
 import type { QuestionCardComponentProps } from "@/components/cards/shared";
 import { TentacleQuestionComponent } from "@/components/cards/tentacles";
 import { ThermometerQuestionComponent } from "@/components/cards/thermometer";
+import { WeatherQuestionComponent } from "@/components/cards/weather";
 import type { Question } from "@/maps/schema";
 
 export { MatchingQuestionComponent } from "@/components/cards/matching";
@@ -24,6 +25,7 @@ const QUESTION_CARDS: {
     tentacles: TentacleQuestionComponent,
     matching: MatchingQuestionComponent,
     measuring: MeasuringQuestionComponent,
+    weather: WeatherQuestionComponent,
 };
 
 /**

@@ -1,6 +1,7 @@
 import { useStore } from "@nanostores/react";
 
 import { QuestionCard } from "@/components/cards/base";
+import { ExpertRadarPresets } from "@/components/cards/ExpertPresets";
 import {
     applyLatLng,
     type QuestionCardComponentProps,
@@ -39,6 +40,10 @@ export const RadiusQuestionComponent = ({
             {...questionCardControls(data)}
         >
             <RadiusUnitRow data={data} disabled={!data.drag || $isLoading} />
+            <ExpertRadarPresets
+                data={data}
+                disabled={!data.drag || $isLoading}
+            />
             <LatitudeLongitude
                 latitude={data.lat}
                 longitude={data.lng}

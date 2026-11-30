@@ -87,6 +87,7 @@ const QUESTION_LABELS: Record<Question["id"], string> = {
     tentacles: "Tentacles",
     matching: "Matching",
     measuring: "Measuring",
+    weather: "Weather",
 };
 
 /**

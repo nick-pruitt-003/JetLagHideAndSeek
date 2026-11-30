@@ -30,10 +30,7 @@ overrides:
     # latest). Only eslint-plugin-import-alias > micromatch pulls it in, at
     # lint time on our own source, so it is not reachable by users.
     "@xmldom/xmldom": "0.8.15"
-    serialize-javascript: "7.0.5"
     glob: "13.0.6"
-    "@amcharts/amcharts5": "5.17.2"
-    pdfmake: "0.3.7"
     source-map: "0.7.6"
     magic-string: "0.30.21"
     pbf: "4.0.1"

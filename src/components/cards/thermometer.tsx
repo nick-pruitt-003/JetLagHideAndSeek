@@ -2,6 +2,7 @@ import { useStore } from "@nanostores/react";
 import { distance, point } from "@turf/turf";
 
 import { QuestionCard } from "@/components/cards/base";
+import { ExpertThermometerPresets } from "@/components/cards/ExpertPresets";
 import {
     type QuestionCardComponentProps,
     questionCardControls,
@@ -117,14 +118,13 @@ export const ThermometerQuestionComponent = ({
                         value={data.colorA}
                         options={{ ...ICON_COLOR_LABELS }}
                         disabled={!data.drag || $isLoading}
-                        onValueChange={(c) =>
-                            questionModified(() => {
-                                data.colorA = c;
-                                if (data.colorB === c) {
-                                    data.colorB = firstPinColorNot(c);
-                                }
-                            })
-                        }
+                        onValueChange={(c) => {
+                            data.colorA = c;
+                            if (data.colorB === c) {
+                                data.colorB = firstPinColorNot(c);
+                            }
+                            questionModified();
+                        }}
                     />
                 </div>
             </SidebarMenuItem>
@@ -141,17 +141,21 @@ export const ThermometerQuestionComponent = ({
                         value={data.colorB}
                         options={{ ...ICON_COLOR_LABELS }}
                         disabled={!data.drag || $isLoading}
-                        onValueChange={(c) =>
-                            questionModified(() => {
-                                data.colorB = c;
-                                if (data.colorA === c) {
-                                    data.colorA = firstPinColorNot(c);
-                                }
-                            })
-                        }
+                        onValueChange={(c) => {
+                            data.colorB = c;
+                            if (data.colorA === c) {
+                                data.colorA = firstPinColorNot(c);
+                            }
+                            questionModified();
+                        }}
                     />
                 </div>
             </SidebarMenuItem>
+
+            <ExpertThermometerPresets
+                data={data}
+                disabled={!data.drag || $isLoading}
+            />
 
             {distanceValue !== null && (
                 <div className="px-2 text-sm text-muted-foreground">

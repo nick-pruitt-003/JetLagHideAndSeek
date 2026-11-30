@@ -25,6 +25,11 @@ import {
     hiderifyThermometer,
     thermometerPlanningPolygon,
 } from "@/maps/questions/thermometer";
+import {
+    adjustPerWeather,
+    hiderifyWeather,
+    weatherPlanningPolygon,
+} from "@/maps/questions/weather";
 import type { Question, Questions } from "@/maps/schema";
 
 export * from "@/maps/geo-utils";
@@ -46,6 +51,9 @@ export const hiderifyQuestion = async (question: Question) => {
                 break;
             case "measuring":
                 question.data = await hiderifyMeasuring(question.data);
+                break;
+            case "weather":
+                question.data = hiderifyWeather(question.data);
                 break;
         }
     }
@@ -69,6 +77,8 @@ const determinePlanningPolygon = async (
                 return matchingPlanningPolygon(question.data);
             case "measuring":
                 return measuringPlanningPolygon(question.data);
+            case "weather":
+                return weatherPlanningPolygon(question.data);
         }
     }
 };
@@ -96,6 +106,8 @@ async function adjustMapGeoDataForQuestion(question: any, mapGeoData: any) {
                 return await adjustPerMatching(question.data, mapGeoData);
             case "measuring":
                 return await adjustPerMeasuring(question.data, mapGeoData);
+            case "weather":
+                return adjustPerWeather(question.data, mapGeoData);
             default:
                 return mapGeoData;
         }
