@@ -55,6 +55,7 @@ import {
     includeDefaultStations as includeDefaultStationsAtom,
     isLoading,
     leafletMapContext,
+    mapGeoJSON,
     mapGeoLocation,
     mergeDuplicates as mergeDuplicatesAtom,
     planningModeEnabled,
@@ -95,6 +96,11 @@ import {
     type StationCircle,
     type StationPlace,
 } from "@/maps/api";
+import {
+    cancelInFlightRequests,
+    currentCancelEpoch,
+    wasCancelledSince,
+} from "@/maps/api/cache";
 import osmtogeojson from "@/maps/api/osm-to-geojson";
 import {
     applyQuestionFilters,
@@ -129,6 +135,9 @@ function _previewText(count: number) {
 }
 
 let buttonJustClicked = false;
+
+const SLOW_STATIONS_MS = 15_000;
+const SLOW_STATIONS_TOAST = "stations-slow";
 
 export const ZoneSidebar = () => {
     const $displayHidingZones = useStore(displayHidingZones);
@@ -169,6 +178,9 @@ export const ZoneSidebar = () => {
     const [isHidingZoneLoading, setIsHidingZoneLoading] = useState(false);
     const hidingZoneLoadingRef = useRef(false);
     const pendingRefreshRef = useRef(false);
+    // Bumped to re-run Phase A after a change arrived mid-load. Re-running the
+    // effect (not its old closure) is what picks up the changed settings.
+    const [refreshTick, setRefreshTick] = useState(0);
     // Phase-B generation counter so late-resolving async work (e.g. the
     // McDonald's / 7-Eleven Overpass fetch, or `trainLineNodeFinder`)
     // can't race with a newer filter pass.
@@ -505,7 +517,44 @@ export const ZoneSidebar = () => {
             return;
         }
 
+        // Overpass can take minutes when it's busy. Where the built-in list
+        // covers the game area, offer it instead of making players wait.
+        const offerBundledStations = () => {
+            const area = polyGeoJSON.get() ?? mapGeoJSON.get();
+            if (!area) return;
+            const count = getBundledStationPlaces(area).length;
+            if (count === 0) return;
+            toast.info(
+                ({ closeToast }) => (
+                    <div>
+                        <p>
+                            The map servers are slow right now. The app has{" "}
+                            {count} built-in stations for this area (major
+                            subway stops and regional rail).
+                        </p>
+                        <Button
+                            size="sm"
+                            className="mt-2"
+                            onClick={() => {
+                                useBundledStationsAtom.set(true);
+                                if (hidingZoneLoadingRef.current) {
+                                    pendingRefreshRef.current = true;
+                                    cancelInFlightRequests();
+                                }
+                                closeToast();
+                            }}
+                        >
+                            Use built-in stations
+                        </Button>
+                    </div>
+                ),
+                { toastId: SLOW_STATIONS_TOAST, autoClose: false },
+            );
+        };
+
         const fetchRawCircles = async () => {
+            const startEpoch = currentCancelEpoch();
+            let slowTimer: ReturnType<typeof setTimeout> | undefined;
             hidingZoneLoadingRef.current = true;
             isLoading.set(true);
             setIsHidingZoneLoading(true);
@@ -560,6 +609,10 @@ export const ZoneSidebar = () => {
                         const stationOptions = $displayHidingZonesOptions.map(
                             (opt) => `${opt}${activeFilter}`,
                         );
+                        slowTimer = setTimeout(
+                            offerBundledStations,
+                            SLOW_STATIONS_MS,
+                        );
                         // @ts-expect-error osmtogeojson always defines properties with an "id" string
                         places = osmtogeojson(
                             await findPlacesInZone(
@@ -571,6 +624,20 @@ export const ZoneSidebar = () => {
                                 240,
                             ),
                         ).features;
+                        clearTimeout(slowTimer);
+                        // Cancelled in favour of newer settings: skip the
+                        // follow-up queries and let the refresh take over.
+                        if (
+                            pendingRefreshRef.current &&
+                            wasCancelledSince(startEpoch)
+                        ) {
+                            return;
+                        }
+                        if (places.length > 0) {
+                            toast.dismiss(SLOW_STATIONS_TOAST);
+                        } else if (!wasCancelledSince(startEpoch)) {
+                            offerBundledStations();
+                        }
                     }
 
                     if (
@@ -706,6 +773,7 @@ export const ZoneSidebar = () => {
 
                 setRawCircles(circles);
             } finally {
+                clearTimeout(slowTimer);
                 hidingZoneLoadingRef.current = false;
                 isLoading.set(false);
                 setIsHidingZoneLoading(false);
@@ -713,16 +781,7 @@ export const ZoneSidebar = () => {
 
                 if (pendingRefreshRef.current) {
                     pendingRefreshRef.current = false;
-                    fetchRawCircles().catch((error) => {
-                        console.log(
-                            "Error in hiding zone initialization:",
-                            error,
-                        );
-                        toast.error(
-                            "An error occurred during hiding zone initialization",
-                            { toastId: "hiding-zone-initialization-error" },
-                        );
-                    });
+                    setRefreshTick((tick) => tick + 1);
                 }
             }
         };
@@ -747,6 +806,7 @@ export const ZoneSidebar = () => {
         excludeHeritageRailways,
         $enableBusHubs,
         useBundledStations,
+        refreshTick,
         $polyGeoJSON,
         $mapGeoLocation,
         $additionalMapGeoLocations,
