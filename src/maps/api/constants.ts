@@ -1,7 +1,7 @@
 import type { APILocations } from "@/maps/schema";
 
+/** Canonical address, used for cache keys; requests go to the mirrors below. */
 export const OVERPASS_API = "https://overpass-api.de/api/interpreter";
-const OVERPASS_API_FALLBACK = "https://overpass.private.coffee/api/interpreter";
 
 /**
  * In production, route all external API calls through /api/proxy-api so
@@ -18,24 +18,25 @@ const proxy = (url: string): string =>
  * mirror answers ok first wins and becomes sticky. The list is therefore about
  * which mirrors are worth racing at all, not about ordering.
  *
- * Historical Railway-IP benchmarks (NY-state and Westchester-County station
- * queries): kumi returned complete data fastest (~24-38s), private.coffee was
- * slower and sometimes 504'd after 70s+, and the canonical overpass-api.de
- * routinely 504s under load against the Railway IP.
+ * Each entry should be a separate machine, or the race just asks one server
+ * twice:
+ * - lz4 and z are the two machines behind overpass-api.de, which picks one by
+ *   DNS. Naming both means one being at capacity doesn't cost us the other.
+ * - overpass.kumi.systems is left out: it's a CNAME for private.coffee.
  *
- * maps.mail.ru was added after 2026-08-11 spot checks (from a laptop IP, so not
- * directly comparable to the Railway numbers above) where it served an NYC
- * station query in ~1.3s with byte-identical results, while kumi failed twice
- * in a row (25s timeout, then 504). Racing means a mail.ru outage costs
- * nothing — the other three are still in flight.
+ * Spot check on 2026-12-02 (laptop IP, small NYC station query, two tries):
+ * mail.ru 20s then 504, lz4 45s and 37s, z 502 both times, private.coffee no
+ * answer in 70s. Which one is healthy changes by the hour, hence the race.
+ *
+ * Hosts listed here must also be in ALLOWED_HOSTS in pages/api/proxy-api.ts.
  *
  * Cache keys stay {@link OVERPASS_API}?data=… across mirrors.
  */
 export const OVERPASS_INTERPRETER_URLS: readonly string[] = [
     proxy("https://maps.mail.ru/osm/tools/overpass/api/interpreter"),
-    proxy("https://overpass.kumi.systems/api/interpreter"),
-    proxy(OVERPASS_API_FALLBACK),
-    proxy(OVERPASS_API),
+    proxy("https://overpass.private.coffee/api/interpreter"),
+    proxy("https://lz4.overpass-api.de/api/interpreter"),
+    proxy("https://z.overpass-api.de/api/interpreter"),
 ];
 export const GEOCODER_API = proxy("https://photon.komoot.io/api/");
 // Nominatim returns pre-simplified boundary polygons in ~50-200KB for

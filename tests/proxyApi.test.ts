@@ -13,6 +13,7 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { OVERPASS_INTERPRETER_URLS } from "@/maps/api/constants";
 import { GET, POST } from "@/pages/api/proxy-api";
 
 const APP_ORIGIN = "https://app.example.com";
@@ -115,6 +116,22 @@ describe("/api/proxy-api wire contract", () => {
         expect(res.headers.get("retry-after")).toBe("30");
     });
 
+    it.each(OVERPASS_INTERPRETER_URLS)(
+        "allows the Overpass mirror %s",
+        async (mirror) => {
+            const calls = mockUpstream(() => new Response("{}"));
+            const res = await GET(
+                ctx(
+                    `${APP_ORIGIN}/api/proxy-api?url=${encodeURIComponent(
+                        `${mirror}?data=x`,
+                    )}`,
+                ),
+            );
+            expect(res.status).toBe(200);
+            expect(calls).toHaveLength(1);
+        },
+    );
+
     it("rejects hosts not on the allow-list with 403", async () => {
         const calls = mockUpstream(() => new Response("ok"));
         const fullUrl = `${APP_ORIGIN}/api/proxy-api?url=${encodeURIComponent(
@@ -197,7 +214,7 @@ describe("/api/proxy-api wire contract", () => {
                         status: 302,
                         headers: {
                             location:
-                                "https://overpass.kumi.systems/api/interpreter?data=x",
+                                "https://lz4.overpass-api.de/api/interpreter?data=x",
                         },
                     }),
                 );
