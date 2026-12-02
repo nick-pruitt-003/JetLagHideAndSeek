@@ -1,0 +1,30 @@
+---
+// Private virtual Hider Deck. Deliberately NOT using Layout.astro: that loads
+// Google Analytics and Clarity session recording, which would capture the
+// hider's hand and the key in the URL fragment.
+import "@/styles/virtual-deck.css";
+---
+
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <meta
+            name="viewport"
+            content="width=device-width, initial-scale=1, viewport-fit=cover"
+        />
+        <meta name="robots" content="noindex, nofollow" />
+        <meta name="referrer" content="no-referrer" />
+        <meta name="theme-color" content="#14222f" />
+        <title>Hider deck</title>
+    </head>
+    <body>
+        <main id="app"><p class="empty">Opening the deck…</p></main>
+        <dialog id="sheet" aria-labelledby="sheet-title"></dialog>
+        <div id="toast" popover="manual" role="status"></div>
+        <script>
+            import { startVirtualDeck } from "@/lib/virtual-deck/ui";
+            startVirtualDeck();
+        </script>
+    </body>
+</html>

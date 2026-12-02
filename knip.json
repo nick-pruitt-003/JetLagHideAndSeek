@@ -3,6 +3,7 @@
     "tags": ["-lintignore"],
     "entry": [
         "src/lib/sw-register.ts",
+        "scripts/*.mjs",
         "src/pages/**/*.astro",
         "src/layouts/**/*.astro"
     ],
