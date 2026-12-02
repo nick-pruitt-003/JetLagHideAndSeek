@@ -38,7 +38,14 @@ const OVERPASS_RETRYABLE_HTTP = new Set([
 ]);
 const OVERPASS_RETRY_DELAY_MS = 3500;
 const OVERPASS_429_MIN_RETRY_MS = 9000;
-const OVERPASS_MAX_RETRIES = 4;
+const OVERPASS_MAX_RETRIES = 2;
+/** How long the last-good mirror gets before the others are raced as well. */
+const STICKY_HEAD_START_MS = 25_000;
+/**
+ * Statuses worth one more try within a race. Not 429: asking again only
+ * extends a rate limit, so that waits for the retry in getOverpassData.
+ */
+const OVERPASS_BUSY_HTTP = new Set([500, 502, 503, 504, 529]);
 import { toast } from "react-toastify";
 
 import {
@@ -52,6 +59,7 @@ import { stationNameMatchKey } from "@/lib/transit/osm-gtfs-match";
 import {
     cacheFetch,
     currentCancelEpoch,
+    delayUnlessCancelled,
     determineCache,
     timedFetch,
     wasCancelledSince,
@@ -111,32 +119,39 @@ function dedupeOsmElements(elements: any[]): any[] {
 }
 
 /**
- * Build the lat/lon space-separated string for Overpass `poly:"…"` from a
- * feature collection, simplifying until the clause fits GET limits and
- * evaluates in reasonable time on the server.
+ * Build the lat/lon space-separated strings for Overpass `poly:"…"`, one per
+ * drawn shape, simplifying until together they fit GET limits and evaluate in
+ * reasonable time on the server.
+ *
+ * One string per shape matters: a `poly` filter is a single ring, so joining
+ * two shapes' points would describe one self-crossing outline instead. Holes
+ * are left out; results are clipped to the playable territory afterwards.
  */
-function polyClauseStringForOverpass(fc: FeatureCollection): string {
+export function polyClausesForOverpass(fc: FeatureCollection): string[] {
     const build = (c: FeatureCollection) =>
         turf
-            .getCoords(c.features as any)
-            .flatMap((polygon: any) => polygon.geometry.coordinates)
-            .flat()
-            .map((coord: number[]) => `${coord[1]} ${coord[0]}`)
-            .join(" ");
+            .flatten(c as FeatureCollection<Polygon | MultiPolygon>)
+            .features.map((f) =>
+                (f.geometry as Polygon).coordinates[0]
+                    .map((coord) => `${coord[1]} ${coord[0]}`)
+                    .join(" "),
+            );
+    const size = (clauses: string[]) =>
+        clauses.reduce((total, c) => total + c.length, 0);
 
     let tolerance = 0.00006;
-    let current = fc;
-    let str = build(current);
+    let clauses = build(fc);
     let guard = 0;
-    while (str.length > MAX_POLY_INLINE_LENGTH && guard++ < 28) {
+    while (size(clauses) > MAX_POLY_INLINE_LENGTH && guard++ < 28) {
         tolerance *= 1.35;
-        current = turf.simplify(fc, {
-            tolerance,
-            highQuality: true,
-        }) as FeatureCollection;
-        str = build(current);
+        clauses = build(
+            turf.simplify(fc, {
+                tolerance,
+                highQuality: true,
+            }) as FeatureCollection,
+        );
     }
-    return str;
+    return clauses;
 }
 
 /**
@@ -147,7 +162,7 @@ export function overpassZoneCacheKey(): string {
     const $polyGeoJSON = polyGeoJSON.get();
     const suffix = playableTerritoryKeySuffix();
     if ($polyGeoJSON) {
-        return `poly:${polyClauseStringForOverpass($polyGeoJSON)}${suffix}`;
+        return `poly:${polyClausesForOverpass($polyGeoJSON).join("|")}${suffix}`;
     }
     const primaryLocation = mapGeoLocation.get();
     const additionalLocations = additionalMapGeoLocations
@@ -208,27 +223,61 @@ function overpassRetryDelayMs(status: number, response: Response): number {
  */
 let stickyOverpassMirror: string | null = null;
 
-async function overpassFetchStickyOrRace(
+export async function overpassFetchStickyOrRace(
     attemptFor: (base: string) => Promise<Response>,
 ): Promise<Response> {
+    const epoch = currentCancelEpoch();
     const sticky = stickyOverpassMirror;
+    let stickyAttempt: Promise<Response> | null = null;
     if (sticky) {
-        try {
-            const res = await attemptFor(sticky);
-            if (res.ok) return res;
-        } catch {
-            /* fall through to a full race */
+        stickyAttempt = attemptFor(sticky);
+        // Don't let one hung mirror hold the query for its whole
+        // [timeout:240] budget: after a head start, race the others too.
+        const early = await Promise.race([
+            stickyAttempt.catch(() => null),
+            new Promise<"slow">((resolve) =>
+                setTimeout(() => resolve("slow"), STICKY_HEAD_START_MS),
+            ),
+        ]);
+        if (early !== "slow") {
+            if (early?.ok) return early;
+            // Cancelled, not failed: don't start a fresh race nobody wants.
+            if (wasCancelledSince(epoch)) {
+                return (
+                    early ??
+                    new Response("", {
+                        status: 599,
+                        statusText: "Network Error",
+                    })
+                );
+            }
+            stickyAttempt = null;
         }
         stickyOverpassMirror = null;
     }
-    const attempts = OVERPASS_INTERPRETER_URLS.map((base) =>
-        attemptFor(base).then((res) => {
-            if (res.ok && stickyOverpassMirror === null) {
-                stickyOverpassMirror = base;
-            }
-            return res;
-        }),
-    );
+
+    let won = false;
+    const attempts = OVERPASS_INTERPRETER_URLS.map(async (base) => {
+        let res = await (base === sticky && stickyAttempt
+            ? stickyAttempt
+            : attemptFor(base));
+        // A busy mirror often answers "at capacity" instantly and then works
+        // seconds later. Re-ask it once while slower mirrors are still
+        // running, rather than waiting for all of them to finish failing.
+        if (
+            !won &&
+            !wasCancelledSince(epoch) &&
+            OVERPASS_BUSY_HTTP.has(res.status)
+        ) {
+            await delayUnlessCancelled(OVERPASS_RETRY_DELAY_MS);
+            if (!won && !wasCancelledSince(epoch)) res = await attemptFor(base);
+        }
+        if (res.ok && !won) {
+            won = true;
+            stickyOverpassMirror = base;
+        }
+        return res;
+    });
     return firstOkOrLast(attempts);
 }
 
@@ -428,7 +477,7 @@ const getOverpassData = async (
             OVERPASS_RETRYABLE_HTTP.has(response.status)
         ) {
             const delay = overpassRetryDelayMs(response.status, response);
-            await new Promise((r) => setTimeout(r, delay));
+            await delayUnlessCancelled(delay);
             return getOverpassData(
                 query,
                 loadingText,
@@ -470,7 +519,7 @@ const getOverpassData = async (
         if (wasCancelledSince(_startEpoch)) return { elements: [] };
         if (_retryCount < OVERPASS_MAX_RETRIES) {
             const delay = Math.min(1000 * (_retryCount + 1), 3000);
-            await new Promise((r) => setTimeout(r, delay));
+            await delayUnlessCancelled(delay);
             return getOverpassData(
                 query,
                 loadingText,
@@ -493,6 +542,34 @@ const getOverpassData = async (
         elements: Array.isArray(raw.elements) ? raw.elements : [],
     };
 };
+
+/**
+ * Run one query per region, a few at a time, and return all their elements.
+ * A cancel stops the whole batch, not just the queries already sent.
+ */
+export async function fetchRegionQueries(queries: string[]): Promise<any[]> {
+    const epoch = currentCancelEpoch();
+    const elements: any[] = [];
+    for (let i = 0; i < queries.length; i += MULTI_AREA_PARALLEL_CHUNK) {
+        if (i > 0) await delayUnlessCancelled(MULTI_AREA_CHUNK_GAP_MS);
+        if (wasCancelledSince(epoch)) break;
+        const parts = await Promise.all(
+            queries
+                .slice(i, i + MULTI_AREA_PARALLEL_CHUNK)
+                .map((q) =>
+                    getOverpassData(
+                        q,
+                        undefined,
+                        CacheType.ZONE_CACHE,
+                        0,
+                        epoch,
+                    ),
+                ),
+        );
+        for (const part of parts) elements.push(...part.elements);
+    }
+    return elements;
+}
 
 const OSM_TYPE_LONG: Record<"W" | "R" | "N", string> = {
     W: "way",
@@ -1570,21 +1647,15 @@ export const findPlacesInZone = async (
     let data: { elements?: any[] };
 
     if ($polyGeoJSON) {
-        const polyStr = polyClauseStringForOverpass($polyGeoJSON);
+        const selectors = polyClausesForOverpass($polyGeoJSON).flatMap((poly) =>
+            [filter, ...alternatives].map(
+                (f) => `${searchType}${f}(poly:"${poly}");`,
+            ),
+        );
         const query = `
 ${jsonHeader};
 (
-${searchType}${filter}(poly:"${polyStr}");
-${
-    alternatives.length > 0
-        ? alternatives
-              .map(
-                  (alternative) =>
-                      `${searchType}${alternative}(poly:"${polyStr}");`,
-              )
-              .join("\n")
-        : ""
-}
+${selectors.join("\n")}
 );
 out ${outType};
 `;
@@ -1627,31 +1698,11 @@ out ${outType};
 `;
                 });
 
-                const merged: any[] = [];
-                for (
-                    let i = 0;
-                    i < queries.length;
-                    i += MULTI_AREA_PARALLEL_CHUNK
-                ) {
-                    if (i > 0) {
-                        await new Promise((r) =>
-                            setTimeout(r, MULTI_AREA_CHUNK_GAP_MS),
-                        );
-                    }
-                    const chunk = queries.slice(
-                        i,
-                        i + MULTI_AREA_PARALLEL_CHUNK,
-                    );
-                    const parts = await Promise.all(
-                        chunk.map((q) =>
-                            getOverpassData(q, undefined, CacheType.ZONE_CACHE),
-                        ),
-                    );
-                    for (const p of parts) {
-                        merged.push(...(p.elements ?? []));
-                    }
-                }
-                return { elements: dedupeOsmElements(merged) };
+                return {
+                    elements: dedupeOsmElements(
+                        await fetchRegionQueries(queries),
+                    ),
+                };
             };
 
             data = loadingText
@@ -1787,9 +1838,10 @@ out ids;
 `;
 
     if ($polyGeoJSON) {
-        const poly = polyClauseStringForOverpass($polyGeoJSON);
-        const scopeBlock = wayFilters
-            .map((f) => `way${f}(poly:"${poly}");`)
+        const scopeBlock = polyClausesForOverpass($polyGeoJSON)
+            .flatMap((poly) =>
+                wayFilters.map((f) => `way${f}(poly:"${poly}");`),
+            )
             .join("\n");
         const data = await getOverpassData(
             heritageQuery(scopeBlock),
@@ -1808,7 +1860,6 @@ out ids;
 
     if (allLocations.length >= MULTI_AREA_SPLIT_THRESHOLD) {
         const runSplit = async () => {
-            const ids = new Set<number>();
             const queries = allLocations.map((loc) => {
                 const scope = wayFilters
                     .map((f) => `way${f}(area.r0);`)
@@ -1824,29 +1875,9 @@ out ids;
 `;
             });
 
-            for (
-                let i = 0;
-                i < queries.length;
-                i += MULTI_AREA_PARALLEL_CHUNK
-            ) {
-                if (i > 0) {
-                    await new Promise((r) =>
-                        setTimeout(r, MULTI_AREA_CHUNK_GAP_MS),
-                    );
-                }
-                const chunk = queries.slice(i, i + MULTI_AREA_PARALLEL_CHUNK);
-                const parts = await Promise.all(
-                    chunk.map((q) =>
-                        getOverpassData(q, undefined, CacheType.ZONE_CACHE),
-                    ),
-                );
-                for (const p of parts) {
-                    for (const id of heritageNodeIdsFromElements(p.elements)) {
-                        ids.add(id);
-                    }
-                }
-            }
-            return ids;
+            return heritageNodeIdsFromElements(
+                await fetchRegionQueries(queries),
+            );
         };
 
         return toast.promise(runSplit(), {
@@ -1984,10 +2015,11 @@ export const findBusStopsWithLinesInZone = async (): Promise<
     const $polyGeoJSON = polyGeoJSON.get();
 
     if ($polyGeoJSON) {
-        const poly = polyClauseStringForOverpass($polyGeoJSON);
-        const stopBlock = BUS_STOP_FILTERS.map(
-            (f) => `node${f}(poly:"${poly}");`,
-        ).join("\n");
+        const stopBlock = polyClausesForOverpass($polyGeoJSON)
+            .flatMap((poly) =>
+                BUS_STOP_FILTERS.map((f) => `node${f}(poly:"${poly}");`),
+            )
+            .join("\n");
         const data = await getOverpassData(
             busHubQuery(stopBlock),
             "Finding bus stops and lines...",
@@ -2020,25 +2052,12 @@ out body;
     };
 
     const runAll = async () => {
-        const merged: any[] = [];
         const queries = allLocations.map((loc) =>
             queryForLocation(loc.properties.osm_id),
         );
-        for (let i = 0; i < queries.length; i += MULTI_AREA_PARALLEL_CHUNK) {
-            if (i > 0) {
-                await new Promise((r) =>
-                    setTimeout(r, MULTI_AREA_CHUNK_GAP_MS),
-                );
-            }
-            const chunk = queries.slice(i, i + MULTI_AREA_PARALLEL_CHUNK);
-            const parts = await Promise.all(
-                chunk.map((q) =>
-                    getOverpassData(q, undefined, CacheType.ZONE_CACHE),
-                ),
-            );
-            for (const p of parts) merged.push(...(p.elements ?? []));
-        }
-        return busStopsFromElements(dedupeOsmElements(merged));
+        return busStopsFromElements(
+            dedupeOsmElements(await fetchRegionQueries(queries)),
+        );
     };
 
     return toast.promise(runAll(), {

@@ -50,12 +50,16 @@ import {
     displayHidingZonesStyle,
     enableBusHubs as enableBusHubsAtom,
     excludeHeritageRailways as excludeHeritageRailwaysAtom,
+    fullStationList,
+    gameAreaInputs,
     hidingRadius,
     hidingRadiusUnits,
     includeDefaultStations as includeDefaultStationsAtom,
     isLoading,
     leafletMapContext,
+    mapGeoJSON,
     mapGeoLocation,
+    mapRefreshNonce,
     mergeDuplicates as mergeDuplicatesAtom,
     planningModeEnabled,
     polyGeoJSON,
@@ -95,6 +99,11 @@ import {
     type StationCircle,
     type StationPlace,
 } from "@/maps/api";
+import {
+    cancelInFlightRequests,
+    currentCancelEpoch,
+    wasCancelledSince,
+} from "@/maps/api/cache";
 import osmtogeojson from "@/maps/api/osm-to-geojson";
 import {
     applyQuestionFilters,
@@ -129,6 +138,60 @@ function _previewText(count: number) {
 }
 
 let buttonJustClicked = false;
+
+const SLOW_STATIONS_MS = 15_000;
+const STATIONS_OFFER_TOAST = "stations-offer";
+
+/**
+ * Overpass can take minutes when it's busy. Where the built-in list covers the
+ * game area, offer it instead of making players wait. The offer follows the
+ * live settings, closing itself once it no longer applies.
+ */
+const BundledStationsOffer = ({
+    reason,
+    onAccept,
+    onClose,
+}: {
+    reason: string;
+    onAccept: () => void;
+    onClose: () => void;
+}) => {
+    const drawn = useStore(polyGeoJSON);
+    const boundary = useStore(mapGeoJSON);
+    const zonesShown = useStore(displayHidingZones);
+    const alreadyBundled = useStore(useBundledStationsAtom);
+    const area = drawn ?? boundary;
+    // null while a newly chosen area's boundary is still loading.
+    const count = useMemo(
+        () => (area ? getBundledStationPlaces(area).length : null),
+        [area],
+    );
+    const obsolete = !zonesShown || alreadyBundled || count === 0;
+
+    useEffect(() => {
+        if (obsolete) onClose();
+    }, [obsolete, onClose]);
+
+    if (count === null) return <p>{reason}</p>;
+    return (
+        <div>
+            <p>
+                {reason} The app has {count} built-in stations for this area
+                (major subway stops and regional rail).
+            </p>
+            <Button
+                size="sm"
+                className="mt-2"
+                onClick={() => {
+                    onAccept();
+                    onClose();
+                }}
+            >
+                Use built-in stations
+            </Button>
+        </div>
+    );
+};
 
 export const ZoneSidebar = () => {
     const $displayHidingZones = useStore(displayHidingZones);
@@ -169,6 +232,9 @@ export const ZoneSidebar = () => {
     const [isHidingZoneLoading, setIsHidingZoneLoading] = useState(false);
     const hidingZoneLoadingRef = useRef(false);
     const pendingRefreshRef = useRef(false);
+    // Bumped to re-run Phase A after a change arrived mid-load. Re-running the
+    // effect (not its old closure) is what picks up the changed settings.
+    const [refreshTick, setRefreshTick] = useState(0);
     // Phase-B generation counter so late-resolving async work (e.g. the
     // McDonald's / 7-Eleven Overpass fetch, or `trainLineNodeFinder`)
     // can't race with a newer filter pass.
@@ -497,6 +563,9 @@ export const ZoneSidebar = () => {
     // cheaply on every question change.
     // ------------------------------------------------------------------
     useEffect(() => {
+        // Something the list depends on changed; only a new load can vouch
+        // for it again.
+        fullStationList.set(null);
         if (!map) return;
         if (!$displayHidingZones) return;
 
@@ -505,7 +574,38 @@ export const ZoneSidebar = () => {
             return;
         }
 
+        const offerBundledStations = (reason: string) => {
+            const area = polyGeoJSON.get() ?? mapGeoJSON.get();
+            if (!area || getBundledStationPlaces(area).length === 0) return;
+            toast.info(
+                ({ closeToast }) => (
+                    <BundledStationsOffer
+                        reason={reason}
+                        onClose={closeToast}
+                        onAccept={() => {
+                            useBundledStationsAtom.set(true);
+                            if (!hidingZoneLoadingRef.current) return;
+                            pendingRefreshRef.current = true;
+                            cancelInFlightRequests();
+                            // That also aborts any map redraw in progress, so
+                            // ask for a new one.
+                            mapRefreshNonce.set(mapRefreshNonce.get() + 1);
+                        }}
+                    />
+                ),
+                { toastId: STATIONS_OFFER_TOAST, autoClose: false },
+            );
+        };
+
         const fetchRawCircles = async () => {
+            const startEpoch = currentCancelEpoch();
+            const areaAtStart = gameAreaInputs();
+            // Cancelled in favour of newer settings: skip the follow-up
+            // queries and let the refresh take over.
+            const superseded = () =>
+                pendingRefreshRef.current && wasCancelledSince(startEpoch);
+            toast.dismiss(STATIONS_OFFER_TOAST);
+            let slowTimer: ReturnType<typeof setTimeout> | undefined;
             hidingZoneLoadingRef.current = true;
             isLoading.set(true);
             setIsHidingZoneLoading(true);
@@ -560,6 +660,13 @@ export const ZoneSidebar = () => {
                         const stationOptions = $displayHidingZonesOptions.map(
                             (opt) => `${opt}${activeFilter}`,
                         );
+                        slowTimer = setTimeout(
+                            () =>
+                                offerBundledStations(
+                                    "The map servers are slow right now.",
+                                ),
+                            SLOW_STATIONS_MS,
+                        );
                         // @ts-expect-error osmtogeojson always defines properties with an "id" string
                         places = osmtogeojson(
                             await findPlacesInZone(
@@ -569,8 +676,35 @@ export const ZoneSidebar = () => {
                                 "center",
                                 stationOptions.slice(1),
                                 240,
+                                // Don't clip to the playable territory: until
+                                // the map redraws, that can still describe the
+                                // previous area. Phase B culls to the current
+                                // one.
+                                true,
                             ),
                         ).features;
+                        clearTimeout(slowTimer);
+                        if (superseded()) return;
+                        // The query ignores holes in drawn areas.
+                        const drawn = areaAtStart.drawn;
+                        if (drawn) {
+                            places = places.filter((place) =>
+                                drawn.features.some((f) =>
+                                    turf.booleanPointInPolygon(place, f),
+                                ),
+                            );
+                        }
+                        if (
+                            places.length > 0 ||
+                            wasCancelledSince(startEpoch)
+                        ) {
+                            toast.dismiss(STATIONS_OFFER_TOAST);
+                        } else {
+                            // No-op if the slow-server offer is still up.
+                            offerBundledStations(
+                                "No stations loaded for this area.",
+                            );
+                        }
                     }
 
                     if (
@@ -665,6 +799,8 @@ export const ZoneSidebar = () => {
                     }
                 }
 
+                if (superseded()) return;
+
                 // Bus hub house rule: stops pooling ≥5 distinct lines
                 // (clustered at 0.2 mi) become hiding zones, unless within
                 // 0.25 mi of a rail station already in `places`. Runs its
@@ -687,6 +823,8 @@ export const ZoneSidebar = () => {
                     }
                 }
 
+                if (superseded()) return;
+
                 // Always on: same-dock ferry duplicates (different names,
                 // tens of metres apart) are never two hiding spots.
                 places = mergeNearbyFerryDocks(places);
@@ -705,7 +843,18 @@ export const ZoneSidebar = () => {
                 });
 
                 setRawCircles(circles);
+                // A pending refresh means some setting changed mid-load.
+                if (
+                    !pendingRefreshRef.current &&
+                    !wasCancelledSince(startEpoch)
+                ) {
+                    fullStationList.set({
+                        area: areaAtStart,
+                        stations: circles,
+                    });
+                }
             } finally {
+                clearTimeout(slowTimer);
                 hidingZoneLoadingRef.current = false;
                 isLoading.set(false);
                 setIsHidingZoneLoading(false);
@@ -713,16 +862,7 @@ export const ZoneSidebar = () => {
 
                 if (pendingRefreshRef.current) {
                     pendingRefreshRef.current = false;
-                    fetchRawCircles().catch((error) => {
-                        console.log(
-                            "Error in hiding zone initialization:",
-                            error,
-                        );
-                        toast.error(
-                            "An error occurred during hiding zone initialization",
-                            { toastId: "hiding-zone-initialization-error" },
-                        );
-                    });
+                    setRefreshTick((tick) => tick + 1);
                 }
             }
         };
@@ -747,6 +887,7 @@ export const ZoneSidebar = () => {
         excludeHeritageRailways,
         $enableBusHubs,
         useBundledStations,
+        refreshTick,
         $polyGeoJSON,
         $mapGeoLocation,
         $additionalMapGeoLocations,

@@ -18,6 +18,7 @@ import { Select } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import { SidebarMenu } from "@/components/ui/sidebar-l";
 import { UnitSelect } from "@/components/UnitSelect";
+import { getBundledStationPlaces } from "@/data/bundled-stations";
 import {
     additionalMapGeoLocations,
     animateMapMovements,
@@ -34,6 +35,7 @@ import {
     enableBusHubs,
     expertMode,
     followMe,
+    fullStationList,
     type GameSize,
     gameSize,
     hiderMode,
@@ -41,6 +43,7 @@ import {
     hidingRadiusUnits,
     hidingZone,
     includeDefaultStations,
+    isCurrentGameArea,
     leafletMapContext,
     mapGeoJSON,
     mapGeoLocation,
@@ -64,6 +67,7 @@ import {
 import { expertHidingRadius, GAME_SIZE_LABELS } from "@/lib/expert-mode";
 import { parseReachabilityPayload } from "@/lib/share/reachability-payload";
 import { cn, compress, decompress, shareOrFallback } from "@/lib/utils";
+import { stationsByCenter } from "@/maps/geo-utils/centralStation";
 import { questionsSchema } from "@/maps/schema";
 
 const HIDING_ZONE_URL_PARAM = "hz";
@@ -82,6 +86,57 @@ const MAX_QUERY_SHARE_URL = 2000;
 /** Expert zones are ¼ mi (small/medium) or ½ mi (large) [p.6]. */
 const applyExpertHidingRadius = (size: GameSize) => {
     hidingRadius.set(expertHidingRadius(size, hidingRadiusUnits.get()));
+};
+
+/** Put the starting pin on the station nearest the middle of the game area. */
+const startAtCentralStation = () => {
+    const area = polyGeoJSON.get() ?? mapGeoJSON.get();
+    if (!area) {
+        toast.error("Choose or draw your game area first.");
+        return;
+    }
+    const full = fullStationList.get();
+    const loaded =
+        full && isCurrentGameArea(full.area)
+            ? stationsByCenter(
+                  area,
+                  full.stations.map((circle) => circle.properties),
+              )
+            : [];
+    if (
+        loaded.length === 0 &&
+        useCustomStations.get() &&
+        !includeDefaultStations.get()
+    ) {
+        // The built-in list would suggest a station that isn't in this game.
+        toast.error(
+            "None of your custom stations are loaded in this area. Turn on hiding zones to load them, then try again.",
+        );
+        return;
+    }
+    const [best, ...others] =
+        loaded.length > 0
+            ? loaded
+            : stationsByCenter(area, getBundledStationPlaces(null));
+    if (!best) {
+        toast.error(
+            "No stations found in your game area. Turn on hiding zones to load them, then try again.",
+        );
+        return;
+    }
+    const describe = ({ place, miles }: typeof best) =>
+        `${place.properties.name ?? "Unnamed station"} (${miles.toFixed(1)} mi)`;
+    const [longitude, latitude] = best.place.geometry.coordinates;
+    startingLocation.set({ latitude, longitude });
+    leafletMapContext.get()?.setView([latitude, longitude], 14);
+    toast.success(
+        `Closest to the center: ${describe(best)}.${
+            others.length > 0
+                ? ` Next: ${others.slice(0, 2).map(describe).join(", ")}.`
+                : ""
+        }${loaded.length > 0 ? "" : " Used the built-in station list."}`,
+        { autoClose: 12000 },
+    );
 };
 
 export const OptionDrawers = ({ className }: { className?: string }) => {
@@ -857,6 +912,12 @@ export const OptionDrawers = ({ className }: { className?: string }) => {
                                     />
                                 </SidebarMenu>
                             )}
+                            <Button
+                                variant="outline"
+                                onClick={startAtCentralStation}
+                            >
+                                Start at the station closest to the center
+                            </Button>
                         </div>
                     </div>
                 </DrawerContent>

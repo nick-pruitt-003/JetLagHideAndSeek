@@ -244,6 +244,33 @@ onSet(trainStations, ({ newValue }) => {
     });
 });
 
+/** The settings that decide the game area. */
+export const gameAreaInputs = () => ({
+    drawn: polyGeoJSON.get(),
+    place: mapGeoLocation.get(),
+    additional: additionalMapGeoLocations.get(),
+});
+
+/** True if the game area hasn't been changed since `then` was captured. */
+export const isCurrentGameArea = (then: ReturnType<typeof gameAreaInputs>) => {
+    const now = gameAreaInputs();
+    return (
+        then.drawn === now.drawn &&
+        then.place === now.place &&
+        then.additional === now.additional
+    );
+};
+
+/**
+ * Every station in the game area under the current station settings, before
+ * questions narrow it (unlike {@link trainStations}). ZoneSidebar clears it
+ * whenever a setting changes; also check {@link isCurrentGameArea}.
+ */
+export const fullStationList = atom<{
+    area: ReturnType<typeof gameAreaInputs>;
+    stations: StationCircle[];
+} | null>(null);
+
 /**
  * Highest hiding-station count seen this game, used as the denominator in the
  * station gauge. Captured from the live {@link trainStations} set the first
