@@ -28,6 +28,33 @@ describe("stationsByCenter", () => {
         ]);
         expect(ranked[0].miles).toBeCloseTo(1.38, 1);
     });
+
+    it("returns nothing once the last shape is deleted", () => {
+        expect(
+            stationsByCenter(turf.featureCollection([]), [
+                station("a", 0.5, 0.5),
+            ]),
+        ).toEqual([]);
+    });
+
+    it("weights separate shapes by area, not by their shared outline", () => {
+        // Center is ~(1.2, 1.0); the outline around both is centered ~(2.6, 1).
+        const ranked = stationsByCenter(
+            turf.featureCollection([square(0, 0, 2), square(5, 0.9, 0.4)]),
+            [station("big", 1.2, 1), station("edge", 1.95, 1)],
+        );
+        expect(ranked[0].place.properties.name).toBe("big");
+    });
+
+    it("subtracts holes from the center", () => {
+        const outer = square(0, 0, 4).geometry.coordinates[0];
+        const hole = square(2, 1, 1.9).geometry.coordinates[0];
+        const ranked = stationsByCenter(
+            turf.featureCollection([turf.polygon([outer, hole])]),
+            [station("east", 1.99, 2), station("west", 1.7, 2)],
+        );
+        expect(ranked[0].place.properties.name).toBe("west");
+    });
 });
 
 describe("polyClausesForOverpass", () => {
@@ -102,6 +129,39 @@ describe("overpassFetchStickyOrRace", () => {
         await vi.advanceTimersByTimeAsync(4_000);
         expect((await result).ok).toBe(true);
         expect(tries).toBe(2);
+    });
+
+    it("stops waiting on busy mirrors as soon as the user cancels", async () => {
+        const { race, urls } = await load();
+        const { cancelInFlightRequests } = await import("@/maps/api/cache");
+        let tries = 0;
+        const result = race(async () => {
+            tries++;
+            return new Response("", {
+                status: 429,
+                headers: { "Retry-After": "120" },
+            });
+        });
+        await vi.advanceTimersByTimeAsync(1_000);
+        cancelInFlightRequests();
+        expect((await result).status).toBe(429);
+        expect(tries).toBe(urls.length);
+    });
+
+    it("doesn't race the other mirrors after a cancel", async () => {
+        const { race, urls } = await load();
+        const { cancelInFlightRequests } = await import("@/maps/api/cache");
+        await race((u) =>
+            u === urls[0] ? Promise.resolve(new Response("a")) : never(),
+        );
+        const asked: string[] = [];
+        const result = await race(async (u) => {
+            asked.push(u);
+            cancelInFlightRequests();
+            return new Response("", { status: 599 });
+        });
+        expect(result.status).toBe(599);
+        expect(asked).toEqual([urls[0]]);
     });
 
     it("gives up once every mirror has stayed busy", async () => {

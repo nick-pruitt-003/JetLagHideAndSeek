@@ -57,6 +57,7 @@ import { stationNameMatchKey } from "@/lib/transit/osm-gtfs-match";
 import {
     cacheFetch,
     currentCancelEpoch,
+    delayUnlessCancelled,
     determineCache,
     timedFetch,
     wasCancelledSince,
@@ -238,6 +239,16 @@ export async function overpassFetchStickyOrRace(
         ]);
         if (early !== "slow") {
             if (early?.ok) return early;
+            // Cancelled, not failed: don't start a fresh race nobody wants.
+            if (wasCancelledSince(epoch)) {
+                return (
+                    early ??
+                    new Response("", {
+                        status: 599,
+                        statusText: "Network Error",
+                    })
+                );
+            }
             stickyAttempt = null;
         }
         stickyOverpassMirror = null;
@@ -260,7 +271,7 @@ export async function overpassFetchStickyOrRace(
             retry++
         ) {
             const delay = overpassRetryDelayMs(res.status, res);
-            await new Promise((r) => setTimeout(r, delay));
+            await delayUnlessCancelled(delay);
             if (won || wasCancelledSince(epoch)) break;
             res = await attemptFor(base);
         }
@@ -469,7 +480,7 @@ const getOverpassData = async (
             OVERPASS_RETRYABLE_HTTP.has(response.status)
         ) {
             const delay = overpassRetryDelayMs(response.status, response);
-            await new Promise((r) => setTimeout(r, delay));
+            await delayUnlessCancelled(delay);
             return getOverpassData(
                 query,
                 loadingText,
@@ -511,7 +522,7 @@ const getOverpassData = async (
         if (wasCancelledSince(_startEpoch)) return { elements: [] };
         if (_retryCount < OVERPASS_MAX_RETRIES) {
             const delay = Math.min(1000 * (_retryCount + 1), 3000);
-            await new Promise((r) => setTimeout(r, delay));
+            await delayUnlessCancelled(delay);
             return getOverpassData(
                 query,
                 loadingText,

@@ -35,6 +35,8 @@ import {
     enableBusHubs,
     expertMode,
     followMe,
+    fullStationList,
+    gameAreaInputs,
     type GameSize,
     gameSize,
     hiderMode,
@@ -59,7 +61,6 @@ import {
     showTutorial,
     startingLocation,
     thunderforestApiKey,
-    trainStations,
     triggerLocalRefresh,
     useCustomStations,
 } from "@/lib/context";
@@ -94,18 +95,23 @@ const startAtCentralStation = () => {
         toast.error("Choose or draw your game area first.");
         return;
     }
-    // Stations may not be loaded yet, or may belong to the previous area.
-    const loaded = stationsByCenter(
-        area,
-        trainStations.get().map((circle) => circle.properties),
-    );
+    // Only trust a list loaded for this exact area, before any question
+    // removed stations from it.
+    const full = fullStationList.get();
+    const current = gameAreaInputs();
+    const loaded = full?.area.every((v, i) => v === current[i])
+        ? stationsByCenter(
+              area,
+              full.stations.map((circle) => circle.properties),
+          )
+        : [];
     const [best, ...others] =
         loaded.length > 0
             ? loaded
             : stationsByCenter(area, getBundledStationPlaces(null));
     if (!best) {
         toast.error(
-            "No stations found in your game area. Turn on hiding zones to load them, then try again.",
+            "No stations found in your game area. Turn on hiding zones to load them before adding questions, then try again.",
         );
         return;
     }

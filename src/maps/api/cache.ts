@@ -75,6 +75,20 @@ export function wasCancelledSince(epoch: number): boolean {
     return cancelEpoch !== epoch;
 }
 
+/** Wait `ms`, or less if the user cancels in the meantime. */
+export function delayUnlessCancelled(ms: number): Promise<void> {
+    const signal = userCancelSignal();
+    return new Promise((resolve) => {
+        const done = () => {
+            clearTimeout(timer);
+            signal.removeEventListener("abort", done);
+            resolve();
+        };
+        const timer = setTimeout(done, ms);
+        signal.addEventListener("abort", done);
+    });
+}
+
 /**
  * Abort every in-flight request the user can see and arm a fresh controller
  * for subsequent ones. Does NOT touch loading/progress UI — callers pair this

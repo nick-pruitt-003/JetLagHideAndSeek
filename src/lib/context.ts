@@ -244,6 +244,22 @@ onSet(trainStations, ({ newValue }) => {
     });
 });
 
+/** The settings that decide the game area; compare entries by identity. */
+export const gameAreaInputs = () => [
+    polyGeoJSON.get(),
+    mapGeoLocation.get(),
+    additionalMapGeoLocations.get(),
+];
+
+/**
+ * Every station loaded for a game area before questions narrowed it, unlike
+ * {@link trainStations}. Only valid while {@link gameAreaInputs} still match.
+ */
+export const fullStationList = atom<{
+    area: ReturnType<typeof gameAreaInputs>;
+    stations: StationCircle[];
+} | null>(null);
+
 /**
  * Highest hiding-station count seen this game, used as the denominator in the
  * station gauge. Captured from the live {@link trainStations} set the first

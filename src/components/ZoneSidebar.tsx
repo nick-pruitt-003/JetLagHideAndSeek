@@ -50,6 +50,8 @@ import {
     displayHidingZonesStyle,
     enableBusHubs as enableBusHubsAtom,
     excludeHeritageRailways as excludeHeritageRailwaysAtom,
+    fullStationList,
+    gameAreaInputs,
     hidingRadius,
     hidingRadiusUnits,
     includeDefaultStations as includeDefaultStationsAtom,
@@ -57,6 +59,7 @@ import {
     leafletMapContext,
     mapGeoJSON,
     mapGeoLocation,
+    mapRefreshNonce,
     mergeDuplicates as mergeDuplicatesAtom,
     planningModeEnabled,
     polyGeoJSON,
@@ -540,6 +543,11 @@ export const ZoneSidebar = () => {
                                 if (hidingZoneLoadingRef.current) {
                                     pendingRefreshRef.current = true;
                                     cancelInFlightRequests();
+                                    // That also aborts any map redraw in
+                                    // progress, so ask for a new one.
+                                    mapRefreshNonce.set(
+                                        mapRefreshNonce.get() + 1,
+                                    );
                                 }
                                 closeToast();
                             }}
@@ -554,6 +562,10 @@ export const ZoneSidebar = () => {
 
         const fetchRawCircles = async () => {
             const startEpoch = currentCancelEpoch();
+            const areaAtStart = gameAreaInputs();
+            // Map-server results are clipped to what the questions leave.
+            const unfiltered =
+                useBundledStations || questions.get().length === 0;
             let slowTimer: ReturnType<typeof setTimeout> | undefined;
             hidingZoneLoadingRef.current = true;
             isLoading.set(true);
@@ -772,6 +784,17 @@ export const ZoneSidebar = () => {
                 });
 
                 setRawCircles(circles);
+                if (
+                    unfiltered &&
+                    circles.length > 0 &&
+                    !wasCancelledSince(startEpoch) &&
+                    gameAreaInputs().every((v, i) => v === areaAtStart[i])
+                ) {
+                    fullStationList.set({
+                        area: areaAtStart,
+                        stations: circles,
+                    });
+                }
             } finally {
                 clearTimeout(slowTimer);
                 hidingZoneLoadingRef.current = false;
