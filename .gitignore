@@ -54,3 +54,7 @@ _cache/
 /blob-report/
 /playwright/.cache/
 /playwright/.auth/
+
+# Virtual deck: plain card text and its key. Only the encrypted copy
+# (src/data/virtual-deck.enc.json) belongs in git. See scripts/encrypt-deck.mjs.
+private/
