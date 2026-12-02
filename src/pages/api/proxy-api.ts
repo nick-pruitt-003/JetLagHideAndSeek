@@ -1,7 +1,7 @@
 /**
  * Server-side proxy for external APIs that ad blockers commonly block:
- *   - Overpass API  (overpass-api.de, overpass.private.coffee,
- *                   overpass.kumi.systems, maps.mail.ru)
+ *   - Overpass API  (overpass-api.de and its lz4/z machines,
+ *                   overpass.private.coffee, maps.mail.ru)
  *   - Nominatim     (nominatim.openstreetmap.org)
  *   - Photon        (photon.komoot.io)
  *
@@ -22,8 +22,9 @@ export const prerender = false;
 
 const ALLOWED_HOSTS = [
     "overpass-api.de",
+    "lz4.overpass-api.de",
+    "z.overpass-api.de",
     "overpass.private.coffee",
-    "overpass.kumi.systems",
     "maps.mail.ru", // Overpass mirror at /osm/tools/overpass/api/interpreter
     "nominatim.openstreetmap.org",
     "photon.komoot.io",
@@ -305,7 +306,7 @@ async function fetchAllowlisted(
 
 function isAllowedHost(hostname: string): boolean {
     // Exact match only. Every proxied target (the Overpass mirrors, Nominatim,
-    // Photon) is itself an ALLOWED_HOSTS entry — no subdomain is ever proxied —
+    // Photon) is itself an ALLOWED_HOSTS entry — no unlisted subdomain is proxied —
     // so matching subdomains via endsWith would only widen the SSRF surface
     // (e.g. an attacker-controlled `*.overpass-api.de`) for no functional gain.
     const lower = hostname.toLowerCase();

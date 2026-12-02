@@ -184,7 +184,7 @@ const serwist = new Serwist({
             // Overpass — network-only (see comment below). Matches both
             // direct domain (dev) and /api/proxy-api (prod).
             matcher: ({ url }: { url: URL }) =>
-                /^(overpass-api\.de|overpass\.kumi\.systems|overpass\.private\.coffee)$/.test(
+                /^((lz4\.|z\.)?overpass-api\.de|overpass\.private\.coffee|maps\.mail\.ru)$/.test(
                     url.hostname,
                 ) ||
                 (url.pathname === "/api/proxy-api" &&
