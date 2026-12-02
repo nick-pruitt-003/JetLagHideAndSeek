@@ -46,6 +46,16 @@ describe("stationsByCenter", () => {
         expect(ranked[0].place.properties.name).toBe("big");
     });
 
+    it("counts overlapping ground once", () => {
+        // The second shape adds no ground, so the center stays at 2.
+        const ranked = stationsByCenter(
+            turf.featureCollection([square(0, 0, 4), square(2, 0, 2)]),
+            [station("east", 2.3, 2), station("center", 2, 2)],
+        );
+        expect(ranked[0].place.properties.name).toBe("center");
+        expect(ranked[0].miles).toBeLessThan(1);
+    });
+
     it("subtracts holes from the center", () => {
         const outer = square(0, 0, 4).geometry.coordinates[0];
         const hole = square(2, 1, 1.9).geometry.coordinates[0];
@@ -137,14 +147,22 @@ describe("overpassFetchStickyOrRace", () => {
         let tries = 0;
         const result = race(async () => {
             tries++;
-            return new Response("", {
-                status: 429,
-                headers: { "Retry-After": "120" },
-            });
+            return new Response("", { status: 503 });
         });
         await vi.advanceTimersByTimeAsync(1_000);
         cancelInFlightRequests();
-        expect((await result).status).toBe(429);
+        expect((await result).status).toBe(503);
+        expect(tries).toBe(urls.length);
+    });
+
+    it("doesn't re-ask a mirror that rate-limited us", async () => {
+        const { race, urls } = await load();
+        let tries = 0;
+        const result = await race(async () => {
+            tries++;
+            return new Response("", { status: 429 });
+        });
+        expect(result.status).toBe(429);
         expect(tries).toBe(urls.length);
     });
 
@@ -173,6 +191,49 @@ describe("overpassFetchStickyOrRace", () => {
         });
         await vi.advanceTimersByTimeAsync(10_000);
         expect((await result).status).toBe(503);
-        expect(tries).toBe(urls.length * 3);
+        expect(tries).toBe(urls.length * 2);
+    });
+});
+
+describe("fetchRegionQueries", () => {
+    beforeEach(() => vi.resetModules());
+    afterEach(() => vi.unstubAllGlobals());
+
+    const run = async (cancelAfterFirst: boolean) => {
+        const { fetchRegionQueries } = await import("@/maps/api/overpass");
+        const { cancelInFlightRequests } = await import("@/maps/api/cache");
+        const regions = new Set<string>();
+        vi.stubGlobal("caches", {
+            open: async () => ({
+                match: async () => undefined,
+                put: async () => {},
+                delete: async () => true,
+            }),
+        });
+        vi.stubGlobal("fetch", async (url: string) => {
+            const text = decodeURIComponent(decodeURIComponent(String(url)));
+            const id = text.match(/region-(\d)/)![1];
+            regions.add(id);
+            if (cancelAfterFirst) {
+                cancelInFlightRequests();
+                throw new DOMException("cancelled", "AbortError");
+            }
+            return Response.json({ elements: [{ type: "node", id: +id }] });
+        });
+        const elements = await fetchRegionQueries(
+            [1, 2, 3, 4, 5].map((n) => `region-${n}`),
+        );
+        return { regions, elements };
+    };
+
+    it("collects every region's elements", async () => {
+        const { elements } = await run(false);
+        expect(elements.map((e) => e.id).sort()).toEqual([1, 2, 3, 4, 5]);
+    });
+
+    it("sends no further regions after a cancel", async () => {
+        const { regions, elements } = await run(true);
+        expect(elements).toEqual([]);
+        expect([...regions].every((id) => id === "1" || id === "2")).toBe(true);
     });
 });

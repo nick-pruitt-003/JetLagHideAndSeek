@@ -244,16 +244,27 @@ onSet(trainStations, ({ newValue }) => {
     });
 });
 
-/** The settings that decide the game area; compare entries by identity. */
-export const gameAreaInputs = () => [
-    polyGeoJSON.get(),
-    mapGeoLocation.get(),
-    additionalMapGeoLocations.get(),
-];
+/** The settings that decide the game area. */
+export const gameAreaInputs = () => ({
+    drawn: polyGeoJSON.get(),
+    place: mapGeoLocation.get(),
+    additional: additionalMapGeoLocations.get(),
+});
+
+/** True if the game area hasn't been changed since `then` was captured. */
+export const isCurrentGameArea = (then: ReturnType<typeof gameAreaInputs>) => {
+    const now = gameAreaInputs();
+    return (
+        then.drawn === now.drawn &&
+        then.place === now.place &&
+        then.additional === now.additional
+    );
+};
 
 /**
- * Every station loaded for a game area before questions narrowed it, unlike
- * {@link trainStations}. Only valid while {@link gameAreaInputs} still match.
+ * Every station in the game area under the current station settings, before
+ * questions narrow it (unlike {@link trainStations}). ZoneSidebar clears it
+ * whenever a setting changes; also check {@link isCurrentGameArea}.
  */
 export const fullStationList = atom<{
     area: ReturnType<typeof gameAreaInputs>;

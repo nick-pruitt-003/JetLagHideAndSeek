@@ -41,9 +41,11 @@ const OVERPASS_429_MIN_RETRY_MS = 9000;
 const OVERPASS_MAX_RETRIES = 2;
 /** How long the last-good mirror gets before the others are raced as well. */
 const STICKY_HEAD_START_MS = 25_000;
-/** Extra tries for a mirror that says it is busy, within one race. */
-const BUSY_MIRROR_RETRIES = 2;
-const OVERPASS_BUSY_HTTP = new Set([429, 500, 502, 503, 504, 529]);
+/**
+ * Statuses worth one more try within a race. Not 429: asking again only
+ * extends a rate limit, so that waits for the retry in getOverpassData.
+ */
+const OVERPASS_BUSY_HTTP = new Set([500, 502, 503, 504, 529]);
 import { toast } from "react-toastify";
 
 import {
@@ -260,20 +262,15 @@ export async function overpassFetchStickyOrRace(
             ? stickyAttempt
             : attemptFor(base));
         // A busy mirror often answers "at capacity" instantly and then works
-        // seconds later. Re-ask it while slower mirrors are still running,
-        // rather than waiting for every one of them to finish failing.
-        for (
-            let retry = 0;
-            retry < BUSY_MIRROR_RETRIES &&
+        // seconds later. Re-ask it once while slower mirrors are still
+        // running, rather than waiting for all of them to finish failing.
+        if (
             !won &&
             !wasCancelledSince(epoch) &&
-            OVERPASS_BUSY_HTTP.has(res.status);
-            retry++
+            OVERPASS_BUSY_HTTP.has(res.status)
         ) {
-            const delay = overpassRetryDelayMs(res.status, res);
-            await delayUnlessCancelled(delay);
-            if (won || wasCancelledSince(epoch)) break;
-            res = await attemptFor(base);
+            await delayUnlessCancelled(OVERPASS_RETRY_DELAY_MS);
+            if (!won && !wasCancelledSince(epoch)) res = await attemptFor(base);
         }
         if (res.ok && !won) {
             won = true;
@@ -545,6 +542,34 @@ const getOverpassData = async (
         elements: Array.isArray(raw.elements) ? raw.elements : [],
     };
 };
+
+/**
+ * Run one query per region, a few at a time, and return all their elements.
+ * A cancel stops the whole batch, not just the queries already sent.
+ */
+export async function fetchRegionQueries(queries: string[]): Promise<any[]> {
+    const epoch = currentCancelEpoch();
+    const elements: any[] = [];
+    for (let i = 0; i < queries.length; i += MULTI_AREA_PARALLEL_CHUNK) {
+        if (i > 0) await delayUnlessCancelled(MULTI_AREA_CHUNK_GAP_MS);
+        if (wasCancelledSince(epoch)) break;
+        const parts = await Promise.all(
+            queries
+                .slice(i, i + MULTI_AREA_PARALLEL_CHUNK)
+                .map((q) =>
+                    getOverpassData(
+                        q,
+                        undefined,
+                        CacheType.ZONE_CACHE,
+                        0,
+                        epoch,
+                    ),
+                ),
+        );
+        for (const part of parts) elements.push(...part.elements);
+    }
+    return elements;
+}
 
 const OSM_TYPE_LONG: Record<"W" | "R" | "N", string> = {
     W: "way",
@@ -1673,31 +1698,11 @@ out ${outType};
 `;
                 });
 
-                const merged: any[] = [];
-                for (
-                    let i = 0;
-                    i < queries.length;
-                    i += MULTI_AREA_PARALLEL_CHUNK
-                ) {
-                    if (i > 0) {
-                        await new Promise((r) =>
-                            setTimeout(r, MULTI_AREA_CHUNK_GAP_MS),
-                        );
-                    }
-                    const chunk = queries.slice(
-                        i,
-                        i + MULTI_AREA_PARALLEL_CHUNK,
-                    );
-                    const parts = await Promise.all(
-                        chunk.map((q) =>
-                            getOverpassData(q, undefined, CacheType.ZONE_CACHE),
-                        ),
-                    );
-                    for (const p of parts) {
-                        merged.push(...(p.elements ?? []));
-                    }
-                }
-                return { elements: dedupeOsmElements(merged) };
+                return {
+                    elements: dedupeOsmElements(
+                        await fetchRegionQueries(queries),
+                    ),
+                };
             };
 
             data = loadingText
@@ -1855,7 +1860,6 @@ out ids;
 
     if (allLocations.length >= MULTI_AREA_SPLIT_THRESHOLD) {
         const runSplit = async () => {
-            const ids = new Set<number>();
             const queries = allLocations.map((loc) => {
                 const scope = wayFilters
                     .map((f) => `way${f}(area.r0);`)
@@ -1871,29 +1875,9 @@ out ids;
 `;
             });
 
-            for (
-                let i = 0;
-                i < queries.length;
-                i += MULTI_AREA_PARALLEL_CHUNK
-            ) {
-                if (i > 0) {
-                    await new Promise((r) =>
-                        setTimeout(r, MULTI_AREA_CHUNK_GAP_MS),
-                    );
-                }
-                const chunk = queries.slice(i, i + MULTI_AREA_PARALLEL_CHUNK);
-                const parts = await Promise.all(
-                    chunk.map((q) =>
-                        getOverpassData(q, undefined, CacheType.ZONE_CACHE),
-                    ),
-                );
-                for (const p of parts) {
-                    for (const id of heritageNodeIdsFromElements(p.elements)) {
-                        ids.add(id);
-                    }
-                }
-            }
-            return ids;
+            return heritageNodeIdsFromElements(
+                await fetchRegionQueries(queries),
+            );
         };
 
         return toast.promise(runSplit(), {
@@ -2068,25 +2052,12 @@ out body;
     };
 
     const runAll = async () => {
-        const merged: any[] = [];
         const queries = allLocations.map((loc) =>
             queryForLocation(loc.properties.osm_id),
         );
-        for (let i = 0; i < queries.length; i += MULTI_AREA_PARALLEL_CHUNK) {
-            if (i > 0) {
-                await new Promise((r) =>
-                    setTimeout(r, MULTI_AREA_CHUNK_GAP_MS),
-                );
-            }
-            const chunk = queries.slice(i, i + MULTI_AREA_PARALLEL_CHUNK);
-            const parts = await Promise.all(
-                chunk.map((q) =>
-                    getOverpassData(q, undefined, CacheType.ZONE_CACHE),
-                ),
-            );
-            for (const p of parts) merged.push(...(p.elements ?? []));
-        }
-        return busStopsFromElements(dedupeOsmElements(merged));
+        return busStopsFromElements(
+            dedupeOsmElements(await fetchRegionQueries(queries)),
+        );
     };
 
     return toast.promise(runAll(), {

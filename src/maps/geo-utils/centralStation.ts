@@ -2,19 +2,22 @@ import * as turf from "@turf/turf";
 import type { FeatureCollection, MultiPolygon, Polygon } from "geojson";
 
 import type { StationPlace } from "@/maps/api";
+import { safeUnion } from "@/maps/geo-utils/operators";
 
 /**
- * Area-weighted center of the actual shapes, holes subtracted. (Given a whole
+ * Area-weighted center of the actual shapes: overlaps counted once, holes
+ * subtracted. (Given a whole
  * collection, `turf.centerOfMass` uses its convex hull instead, which drifts
  * toward land that isn't in the game.)
  */
 function areaCenter(
     area: FeatureCollection<Polygon | MultiPolygon>,
 ): [number, number] | null {
+    if (area.features.length === 0) return null;
     let total = 0;
     let lng = 0;
     let lat = 0;
-    for (const { geometry } of turf.flatten(area).features) {
+    for (const { geometry } of turf.flatten(safeUnion(area)).features) {
         (geometry as Polygon).coordinates.forEach((ring, i) => {
             const shape = turf.polygon([ring]);
             const weight = turf.area(shape) * (i === 0 ? 1 : -1);

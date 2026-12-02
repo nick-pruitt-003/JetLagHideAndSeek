@@ -36,7 +36,6 @@ import {
     expertMode,
     followMe,
     fullStationList,
-    gameAreaInputs,
     type GameSize,
     gameSize,
     hiderMode,
@@ -44,6 +43,7 @@ import {
     hidingRadiusUnits,
     hidingZone,
     includeDefaultStations,
+    isCurrentGameArea,
     leafletMapContext,
     mapGeoJSON,
     mapGeoLocation,
@@ -95,23 +95,32 @@ const startAtCentralStation = () => {
         toast.error("Choose or draw your game area first.");
         return;
     }
-    // Only trust a list loaded for this exact area, before any question
-    // removed stations from it.
     const full = fullStationList.get();
-    const current = gameAreaInputs();
-    const loaded = full?.area.every((v, i) => v === current[i])
-        ? stationsByCenter(
-              area,
-              full.stations.map((circle) => circle.properties),
-          )
-        : [];
+    const loaded =
+        full && isCurrentGameArea(full.area)
+            ? stationsByCenter(
+                  area,
+                  full.stations.map((circle) => circle.properties),
+              )
+            : [];
+    if (
+        loaded.length === 0 &&
+        useCustomStations.get() &&
+        !includeDefaultStations.get()
+    ) {
+        // The built-in list would suggest a station that isn't in this game.
+        toast.error(
+            "None of your custom stations are loaded in this area. Turn on hiding zones to load them, then try again.",
+        );
+        return;
+    }
     const [best, ...others] =
         loaded.length > 0
             ? loaded
             : stationsByCenter(area, getBundledStationPlaces(null));
     if (!best) {
         toast.error(
-            "No stations found in your game area. Turn on hiding zones to load them before adding questions, then try again.",
+            "No stations found in your game area. Turn on hiding zones to load them, then try again.",
         );
         return;
     }
