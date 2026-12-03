@@ -339,13 +339,43 @@ const getTileLayer = (
  * (click) and immediately shows the context menu at that location so the
  * user doesn't have to hold. Skips when pick mode is active so thermometer
  * end-point placement still works normally.
+ *
+ * Also skips while a Leaflet.draw tool (draw, edit or delete) is active.
+ * Each tap that places a polygon corner is also a map click, so without this
+ * the menu popped up over every other corner and swallowed the next tap.
  */
 const MapTapMenuHandler = () => {
     const map = useMap();
+    const drawToolActive = useRef(false);
+    // The tap that closes a polygon ends the draw tool on touchend, and its
+    // click reaches the map right after. Ignore clicks briefly after a stop.
+    const drawToolStoppedAt = useRef(0);
+
+    useEffect(() => {
+        const start = () => {
+            drawToolActive.current = true;
+            (map as any).contextmenu?.hide();
+        };
+        const stop = () => {
+            drawToolActive.current = false;
+            drawToolStoppedAt.current = Date.now();
+        };
+        const startEvents = "draw:drawstart draw:editstart draw:deletestart";
+        const stopEvents = "draw:drawstop draw:editstop draw:deletestop";
+        map.on(startEvents, start);
+        map.on(stopEvents, stop);
+        return () => {
+            map.off(startEvents, start);
+            map.off(stopEvents, stop);
+        };
+    }, [map]);
+
     useMapEvents({
         click(e) {
             if (!window.matchMedia("(pointer: coarse)").matches) return;
             if (mapPickMode.get()) return;
+            if (drawToolActive.current) return;
+            if (Date.now() - drawToolStoppedAt.current < 500) return;
             const cm = (map as any).contextmenu;
             if (!cm) return;
             if (cm.isVisible()) {
