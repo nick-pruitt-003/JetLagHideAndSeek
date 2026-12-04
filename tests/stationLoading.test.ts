@@ -2,7 +2,10 @@ import * as turf from "@turf/turf";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { StationPlace } from "@/maps/api";
-import { stationsByCenter } from "@/maps/geo-utils/centralStation";
+import {
+    stationsByCentrality,
+    topSpots,
+} from "@/maps/geo-utils/centralStation";
 import { areaPolygons, mergedOutlines } from "@/maps/geo-utils/operators";
 
 const square = (west: number, south: number, size = 1) =>
@@ -13,58 +16,148 @@ const station = (name: string, lng: number, lat: number): StationPlace => ({
     properties: { id: name, name },
 });
 
-describe("stationsByCenter", () => {
-    it("ranks stations inside the area by distance from its center", () => {
-        const ranked = stationsByCenter(
+describe("stationsByCentrality", () => {
+    const names = (ranked: ReturnType<typeof stationsByCentrality>) =>
+        ranked.map((r) => r.place.properties.name);
+
+    it("uses average distance to the other stations, not the map center", () => {
+        const ranked = stationsByCentrality(
             turf.featureCollection([square(0, 0)]),
             [
-                station("corner", 0.1, 0.1),
-                station("middle", 0.52, 0.5),
+                station("cluster a", 0.1, 0.1),
+                station("cluster b", 0.12, 0.1),
+                station("cluster c", 0.14, 0.1),
+                station("map center", 0.5, 0.5),
                 station("outside", 1.2, 0.5),
             ],
         );
-        expect(ranked.map((r) => r.place.properties.name)).toEqual([
-            "middle",
-            "corner",
+        expect(names(ranked)[0]).toBe("cluster b");
+        expect(names(ranked).at(-1)).toBe("map center");
+        expect(names(ranked)).not.toContain("outside");
+        expect(ranked[0].minutes).toBeNull();
+    });
+
+    it("uses train time, not distance, on the NYC train network", () => {
+        // Greenpoint Av is nearest to the rest on the map, but only has the G.
+        const ranked = stationsByCentrality(
+            turf.featureCollection([square(-74.5, 40.2)]),
+            [
+                station("Greenpoint Av", -73.95445, 40.73135),
+                station("Union Sq", -73.98957, 40.73467),
+                station("Atlantic Av", -73.97768, 40.68436),
+                station("125 St", -73.93759, 40.80414),
+                station("Jackson Hts", -73.89134, 40.74664),
+                station("Broadway Junction", -73.90526, 40.67833),
+                station("Not a train station", -73.85, 40.79),
+            ],
+        );
+        const byTime = names(
+            [...ranked].sort((a, b) => a.minutes! - b.minutes!),
+        );
+        expect(byTime.indexOf("Union Sq")).toBeLessThan(
+            byTime.indexOf("Greenpoint Av"),
+        );
+        expect(byTime).not.toContain("Not a train station");
+    });
+
+    it("measures distance along the tracks", () => {
+        // About 1.8 miles apart on the map, further by train via Queens.
+        const [{ miles }] = stationsByCentrality(
+            turf.featureCollection([square(-74.5, 40.2)]),
+            [
+                station("Greenpoint Av", -73.95445, 40.73135),
+                station("Grand Central", -73.97678, 40.75177),
+            ],
+        );
+        expect(miles).toBeGreaterThan(2);
+        expect(miles).toBeLessThan(5);
+    });
+
+    it("keeps the pin on the trains when a complex has two", () => {
+        const ranked = stationsByCentrality(
+            turf.featureCollection([square(-74.5, 40.2)]),
+            [
+                // ~0.18 mi north of the platforms, and first in the list.
+                station("Union Sq", -73.98957, 40.73767),
+                station("Union Sq", -73.98957, 40.73527),
+                station("Atlantic Av", -73.97768, 40.68436),
+                station("125 St", -73.93759, 40.80414),
+            ],
+        );
+        expect(names(ranked)).toContain("Union Sq");
+        expect(ranked).toHaveLength(3);
+    });
+
+    it("accepts a pasted area with points in it, or a single feature", () => {
+        const places = [station("a", 0.5, 0.5), station("b", 0.6, 0.5)];
+        const mixed = turf.featureCollection<any>([
+            square(0, 0),
+            turf.point([0.5, 0.5]),
         ]);
-        expect(ranked[0].miles).toBeCloseTo(1.38, 1);
+        expect(stationsByCentrality(mixed, places)).toHaveLength(2);
+        expect(stationsByCentrality(square(0, 0) as any, places)).toHaveLength(
+            2,
+        );
     });
 
-    it("returns nothing once the last shape is deleted", () => {
+    it("lists a spot once even when its names differ", () => {
+        const ranked = stationsByCentrality(
+            turf.featureCollection([square(0, 0)]),
+            [
+                station("Union Square", 0.5, 0.5),
+                station("14th St-Union Square", 0.501, 0.5),
+                station("far", 0.8, 0.5),
+            ],
+        );
+        expect(ranked).toHaveLength(3);
+        expect(names(topSpots(ranked, 3))).toHaveLength(2);
+    });
+
+    it("rides LIRR and Metro-North where they are faster", () => {
+        const average = (...places: StationPlace[]) =>
+            stationsByCentrality(
+                turf.featureCollection([square(-74.5, 40.2)]),
+                places,
+            )[0].minutes!;
+        // Penn to Jamaica is ~20 min by LIRR and ~35 by E train, plus waits.
+        const jamaica = average(
+            station("Penn", -73.99358, 40.75058),
+            station("Jamaica", -73.80826, 40.69961),
+        );
+        expect(jamaica).toBeGreaterThan(18);
+        expect(jamaica).toBeLessThan(32);
+        // Fordham (Metro-North) to Grand Central is ~20 min.
+        const fordham = average(
+            station("Grand Central", -73.97706, 40.753),
+            station("Fordham", -73.8909, 40.8615),
+        );
+        expect(fordham).toBeGreaterThan(15);
+        expect(fordham).toBeLessThan(42);
+    });
+
+    it("counts a station complex once", () => {
+        const ranked = stationsByCentrality(
+            turf.featureCollection([square(0, 0)]),
+            [
+                station("Union Sq", 0.5, 0.5),
+                station("Union Sq", 0.501, 0.5),
+                station("86 St", 0.2, 0.5),
+                station("86 St", 0.8, 0.5),
+            ],
+        );
+        expect(names(ranked)).toEqual(["Union Sq", "86 St", "86 St"]);
+    });
+
+    it("handles no area and a single station", () => {
+        const only = station("a", 0.5, 0.5);
         expect(
-            stationsByCenter(turf.featureCollection([]), [
-                station("a", 0.5, 0.5),
-            ]),
+            stationsByCentrality(turf.featureCollection([]), [only]),
         ).toEqual([]);
-    });
-
-    it("weights separate shapes by area, not by their shared outline", () => {
-        // Center is ~(1.2, 1.0); the outline around both is centered ~(2.6, 1).
-        const ranked = stationsByCenter(
-            turf.featureCollection([square(0, 0, 2), square(5, 0.9, 0.4)]),
-            [station("big", 1.2, 1), station("edge", 1.95, 1)],
-        );
-        expect(ranked[0].place.properties.name).toBe("big");
-    });
-
-    it("counts overlapping ground once", () => {
-        // The second shape adds no ground, so the center stays at 2.
-        const ranked = stationsByCenter(
-            turf.featureCollection([square(0, 0, 4), square(2, 0, 2)]),
-            [station("east", 2.3, 2), station("center", 2, 2)],
-        );
-        expect(ranked[0].place.properties.name).toBe("center");
-        expect(ranked[0].miles).toBeLessThan(1);
-    });
-
-    it("subtracts holes from the center", () => {
-        const outer = square(0, 0, 4).geometry.coordinates[0];
-        const hole = square(2, 1, 1.9).geometry.coordinates[0];
-        const ranked = stationsByCenter(
-            turf.featureCollection([turf.polygon([outer, hole])]),
-            [station("east", 1.99, 2), station("west", 1.7, 2)],
-        );
-        expect(ranked[0].place.properties.name).toBe("west");
+        expect(
+            stationsByCentrality(turf.featureCollection([square(0, 0)]), [
+                only,
+            ])[0].miles,
+        ).toBe(0);
     });
 });
 

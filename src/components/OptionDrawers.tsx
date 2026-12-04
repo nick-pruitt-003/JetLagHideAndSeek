@@ -67,7 +67,11 @@ import {
 import { expertHidingRadius, GAME_SIZE_LABELS } from "@/lib/expert-mode";
 import { parseReachabilityPayload } from "@/lib/share/reachability-payload";
 import { cn, compress, decompress, shareOrFallback } from "@/lib/utils";
-import { stationsByCenter } from "@/maps/geo-utils/centralStation";
+import {
+    stationsByCentrality,
+    topSpots,
+    TRAIN_TIMES_DATE,
+} from "@/maps/geo-utils/centralStation";
 import { questionsSchema } from "@/maps/schema";
 
 const HIDING_ZONE_URL_PARAM = "hz";
@@ -88,7 +92,7 @@ const applyExpertHidingRadius = (size: GameSize) => {
     hidingRadius.set(expertHidingRadius(size, hidingRadiusUnits.get()));
 };
 
-/** Put the starting pin on the station nearest the middle of the game area. */
+/** Put the starting pin on the station with the lowest average distance to the rest. */
 const startAtCentralStation = () => {
     const area = polyGeoJSON.get() ?? mapGeoJSON.get();
     if (!area) {
@@ -98,7 +102,7 @@ const startAtCentralStation = () => {
     const full = fullStationList.get();
     const loaded =
         full && isCurrentGameArea(full.area)
-            ? stationsByCenter(
+            ? stationsByCentrality(
                   area,
                   full.stations.map((circle) => circle.properties),
               )
@@ -114,28 +118,41 @@ const startAtCentralStation = () => {
         );
         return;
     }
-    const [best, ...others] =
+    const ranked =
         loaded.length > 0
             ? loaded
-            : stationsByCenter(area, getBundledStationPlaces(null));
+            : stationsByCentrality(area, getBundledStationPlaces(null));
+    const [best] = ranked;
     if (!best) {
         toast.error(
             "No stations found in your game area. Turn on hiding zones to load them, then try again.",
         );
         return;
     }
-    const describe = ({ place, miles }: typeof best) =>
-        `${place.properties.name ?? "Unnamed station"} (${miles.toFixed(1)} mi)`;
+    const list = (stations: typeof ranked) =>
+        topSpots(stations, 3)
+            .map(
+                ({ place, miles, minutes }) =>
+                    `${place.properties.name ?? "Unnamed station"} (${miles.toFixed(1)} mi${
+                        minutes === null ? "" : `, ${Math.round(minutes)} min`
+                    })`,
+            )
+            .join(", ");
+    const byTime = ranked
+        .filter((station) => station.minutes !== null)
+        .sort((a, b) => a.minutes! - b.minutes!);
     const [longitude, latitude] = best.place.geometry.coordinates;
     startingLocation.set({ latitude, longitude });
     leafletMapContext.get()?.setView([latitude, longitude], 14);
     toast.success(
-        `Closest to the center: ${describe(best)}.${
-            others.length > 0
-                ? ` Next: ${others.slice(0, 2).map(describe).join(", ")}.`
+        `Pin set to ${best.place.properties.name ?? "an unnamed station"}. Lowest average distance to the other ${
+            byTime.length > 0 ? "subway, LIRR and Metro-North " : ""
+        }stations: ${list(ranked)}.${
+            byTime.length > 0
+                ? ` Lowest average train time (${TRAIN_TIMES_DATE}, 10am-6pm): ${list(byTime)}.`
                 : ""
         }${loaded.length > 0 ? "" : " Used the built-in station list."}`,
-        { autoClose: 12000 },
+        { autoClose: 20000 },
     );
 };
 
