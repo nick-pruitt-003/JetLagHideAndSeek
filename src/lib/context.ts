@@ -326,6 +326,17 @@ export const activeStationsOnly = persistentAtom<boolean>(
         decode: JSON.parse,
     },
 );
+// Drop NYC-area stations with no trains on this day (YYYYMMDD); null is off.
+// Only the day the bundled train data was built for works, so a setting left
+// over from another game does nothing. Shared, so everyone sees the same map.
+export const servedStationsDate = persistentAtom<string | null>(
+    gameKey("servedStationsDate"),
+    null,
+    {
+        encode: JSON.stringify,
+        decode: JSON.parse,
+    },
+);
 // Use the app's bundled NY/NJ/CT/PA station dataset (NYC Subway, LIRR,
 // Metro-North, NJ Transit, SEPTA, Amtrak, Hartford Line) instead of fetching
 // railway=station from Overpass. Instant, can't time out, works offline — but
@@ -570,9 +581,11 @@ const withoutExpertFields = <T extends object>(source: T): T => {
     const copy = { ...source } as T & {
         expertMode?: unknown;
         gameSize?: unknown;
+        servedStationsDate?: unknown;
     };
     delete copy.expertMode;
     delete copy.gameSize;
+    delete copy.servedStationsDate;
     if (
         "properties" in copy &&
         copy.properties &&
@@ -581,6 +594,7 @@ const withoutExpertFields = <T extends object>(source: T): T => {
         const props = { ...(copy.properties as Record<string, unknown>) };
         delete props.expertMode;
         delete props.gameSize;
+        delete props.servedStationsDate;
         (copy as { properties: unknown }).properties = props;
     }
     return copy;
@@ -612,6 +626,7 @@ export const hidingZone = computed(
         reachabilityOverrides,
         expertMode,
         gameSize,
+        servedStationsDate,
     ],
     (
         q,
@@ -638,11 +653,15 @@ export const hidingZone = computed(
         $overrides,
         $expertMode,
         $gameSize,
+        $servedStationsDate,
     ) => {
         // Only ship the Expert Mode fields when it is on, so classic games
         // produce the same payload as before.
         const expert = $expertMode
             ? { expertMode: true, gameSize: $gameSize }
+            : {};
+        const served = $servedStationsDate
+            ? { servedStationsDate: $servedStationsDate }
             : {};
         // Build the (optional) reachability share block. Omitted entirely
         // when every field is still at its default — a sharer who has
@@ -675,6 +694,7 @@ export const hidingZone = computed(
                 startingLocation: $startingLocation,
                 ...(reachability ? { reachability } : {}),
                 ...expert,
+                ...served,
             };
         } else {
             const $loc = withoutExpertFields(structuredClone(loc));
@@ -696,6 +716,7 @@ export const hidingZone = computed(
                 startingLocation: $startingLocation,
                 ...(reachability ? { reachability } : {}),
                 ...expert,
+                ...served,
             };
         }
     },

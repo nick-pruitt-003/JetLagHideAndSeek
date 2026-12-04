@@ -7,6 +7,7 @@ import {
     topSpots,
 } from "@/maps/geo-utils/centralStation";
 import { areaPolygons, mergedOutlines } from "@/maps/geo-utils/operators";
+import { hasTrainsThatDay, inManhattan } from "@/maps/geo-utils/trainService";
 
 const square = (west: number, south: number, size = 1) =>
     turf.bboxPolygon([west, south, west + size, south + size]);
@@ -158,6 +159,54 @@ describe("stationsByCentrality", () => {
                 only,
             ])[0].miles,
         ).toBe(0);
+    });
+});
+
+describe("hasTrainsThatDay", () => {
+    // Saturday, December 5, 2026: no L past Broadway Junction.
+    it("drops closed stations and keeps open ones next to them", () => {
+        const served = (lng: number, lat: number) =>
+            hasTrainsThatDay(station("x", lng, lat));
+        expect(served(-73.90185, 40.646654)).toBe(false); // Canarsie
+        expect(served(-73.900571, 40.664038)).toBe(false); // Livonia Av (L)
+        expect(served(-73.902447, 40.663515)).toBe(true); // Junius St (3)
+        expect(served(-73.98957, 40.73467)).toBe(true); // Union Sq
+    });
+
+    it("keeps places that aren't on the subway or railroads", () => {
+        expect(hasTrainsThatDay(station("x", 0.5, 0.5))).toBe(true);
+    });
+});
+
+describe("sharing the train-service filter", () => {
+    it("is in the share payload only while it is on", async () => {
+        const { hidingZone, servedStationsDate } =
+            await import("@/lib/context");
+        servedStationsDate.set("20261205");
+        expect(hidingZone.get()).toHaveProperty(
+            "servedStationsDate",
+            "20261205",
+        );
+        servedStationsDate.set(null);
+        expect(hidingZone.get()).not.toHaveProperty("servedStationsDate");
+    });
+});
+
+describe("inManhattan", () => {
+    it.each([
+        ["South Ferry", -74.013664, 40.702068, true],
+        ["1 Av (L)", -73.981628, 40.730953, true],
+        ["Roosevelt Island", -73.95326, 40.759145, true],
+        ["125 St (4/5/6)", -73.937594, 40.804138, true],
+        ["Inwood-207 St", -73.919899, 40.868072, true],
+        ["York St, Brooklyn", -73.986751, 40.701397, false],
+        ["Vernon-Jackson, Queens", -73.953581, 40.742626, false],
+        ["3 Av-138 St, Bronx", -73.926138, 40.810476, false],
+        ["Yankee Stadium, Bronx", -73.925831, 40.827994, false],
+        ["231 St, Bronx", -73.904834, 40.878856, false],
+        ["Hoboken, NJ", -74.0279, 40.7349, false],
+    ])("%s", (name, lng, lat, expected) => {
+        expect(inManhattan(station(name, lng, lat))).toBe(expected);
     });
 });
 

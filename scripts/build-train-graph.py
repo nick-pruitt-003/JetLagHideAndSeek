@@ -225,6 +225,7 @@ for i, j, _ in links:
 # --- Railroads: one link per pair of stations with a direct train. Branches
 # share tracks, so waits have to count every train that serves the pair. ---
 subway_count = len(stations)
+rail_open, rail_closed = [], []
 for feed in (lirr, mnr):
     names, rows = reader(feed)
     trips = trips_on(rows, names, date)
@@ -242,6 +243,14 @@ for feed in (lirr, mnr):
     index = {s: len(stations) + i for i, s in enumerate(served)}
     where = {s["stop_id"]: position(s) for s in rows("stops.txt")}
     stations += [where[s] for s in served]
+    stopping = {
+        c[1]
+        for calls in all_calls.values()
+        for c in calls
+        if START <= c[3] < END and (c[4] or c[5])
+    }
+    rail_open += [where[s] for s in sorted(where) if s in stopping]
+    rail_closed += [where[s] for s in sorted(where) if s not in stopping]
     links += [
         [index[a], index[b], round(average_wait(len(v)) + statistics.median(v))]
         for (a, b), v in sorted(direct.items())
@@ -289,6 +298,10 @@ print("stations cut off from the track network:", len(stations) - len(reached))
 graph = {
     "date": date,
     "stations": stations,
+    # Every station by whether trains stop there that day, 10am-6pm.
+    "open": [stations[i] for i in sorted(open_stations)] + rail_open,
+    "closed": [stations[i] for i in range(subway_count) if i not in open_stations]
+    + rail_closed,
     "platforms": platforms,
     "rides": [
         [platform_index[p], platform_index[q], round(statistics.median(v))]

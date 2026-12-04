@@ -1,5 +1,6 @@
 import { useStore } from "@nanostores/react";
-import { useEffect, useRef, useState } from "react";
+import * as turf from "@turf/turf";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "react-toastify";
 
 import { LatitudeLongitude } from "@/components/LatLngPicker";
@@ -58,6 +59,7 @@ import {
     reachabilityOverrides,
     reachabilitySelectedSystemIds,
     reachabilityWalkSpeedMph,
+    servedStationsDate,
     showTutorial,
     startingLocation,
     thunderforestApiKey,
@@ -70,8 +72,15 @@ import { cn, compress, decompress, shareOrFallback } from "@/lib/utils";
 import {
     stationsByCentrality,
     topSpots,
-    TRAIN_TIMES_DATE,
 } from "@/maps/geo-utils/centralStation";
+import { areaPolygons } from "@/maps/geo-utils/operators";
+import {
+    hasTrainsThatDay,
+    inManhattan,
+    MANHATTAN,
+    TRAIN_DATA_DATE,
+    TRAIN_TIMES_DATE,
+} from "@/maps/geo-utils/trainService";
 import { questionsSchema } from "@/maps/schema";
 
 const HIDING_ZONE_URL_PARAM = "hz";
@@ -92,8 +101,10 @@ const applyExpertHidingRadius = (size: GameSize) => {
     hidingRadius.set(expertHidingRadius(size, hidingRadiusUnits.get()));
 };
 
+type CentralRegion = "anywhere" | "Manhattan" | "outside Manhattan";
+
 /** Put the starting pin on the station with the lowest average distance to the rest. */
-const startAtCentralStation = () => {
+const startAtCentralStation = (region: CentralRegion) => {
     const area = polyGeoJSON.get() ?? mapGeoJSON.get();
     if (!area) {
         toast.error("Choose or draw your game area first.");
@@ -118,11 +129,30 @@ const startAtCentralStation = () => {
         );
         return;
     }
-    const ranked =
+    const everywhere =
         loaded.length > 0
             ? loaded
-            : stationsByCentrality(area, getBundledStationPlaces(null));
+            : stationsByCentrality(
+                  area,
+                  getBundledStationPlaces(null).filter(
+                      (place) =>
+                          servedStationsDate.get() !== TRAIN_DATA_DATE ||
+                          hasTrainsThatDay(place),
+                  ),
+              );
+    // Averages still cover the whole area; only the pick is limited.
+    const ranked = everywhere.filter(
+        ({ place }) =>
+            region === "anywhere" ||
+            inManhattan(place) === (region === "Manhattan"),
+    );
     const [best] = ranked;
+    if (!best && everywhere.length > 0) {
+        toast.error(
+            `No stations ${region === "Manhattan" ? "in " : ""}${region} in your game area.`,
+        );
+        return;
+    }
     if (!best) {
         toast.error(
             "No stations found in your game area. Turn on hiding zones to load them, then try again.",
@@ -145,7 +175,9 @@ const startAtCentralStation = () => {
     startingLocation.set({ latitude, longitude });
     leafletMapContext.get()?.setView([latitude, longitude], 14);
     toast.success(
-        `Pin set to ${best.place.properties.name ?? "an unnamed station"}. Lowest average distance to the other ${
+        `Pin set to ${best.place.properties.name ?? "an unnamed station"}${
+            region === "anywhere" ? "" : ` (${region} only)`
+        }. Lowest average distance to the other ${
             byTime.length > 0 ? "subway, LIRR and Metro-North " : ""
         }stations: ${list(ranked)}.${
             byTime.length > 0
@@ -164,6 +196,23 @@ export const OptionDrawers = ({ className }: { className?: string }) => {
     const $autoZoom = useStore(autoZoom);
     const $hiderMode = useStore(hiderMode);
     const $startingLocation = useStore(startingLocation);
+    const $drawnArea = useStore(polyGeoJSON);
+    const $placeArea = useStore(mapGeoJSON);
+    const touchesManhattan = useMemo(() => {
+        const area = $drawnArea ?? $placeArea;
+        if (!area) return false;
+        try {
+            return areaPolygons(area).some((shape) =>
+                turf.booleanIntersects(
+                    turf.bboxPolygon(turf.bbox(shape)),
+                    MANHATTAN,
+                ),
+            );
+        } catch {
+            // A pasted area can be anything; this panel is how to replace it.
+            return false;
+        }
+    }, [$drawnArea, $placeArea]);
     const $hidingZone = useStore(hidingZone);
     const $planningMode = useStore(planningModeEnabled);
     const $baseTileLayer = useStore(baseTileLayer);
@@ -317,6 +366,18 @@ export const OptionDrawers = ({ className }: { className?: string }) => {
 
             if (geojson.hidingRadius !== null) {
                 hidingRadius.set(geojson.hidingRadius);
+            }
+
+            // Sent only when on, like Expert Mode.
+            const trainDate = geojson.servedStationsDate;
+            servedStationsDate.set(
+                trainDate === TRAIN_DATA_DATE ? trainDate : null,
+            );
+            if (trainDate && trainDate !== TRAIN_DATA_DATE) {
+                toast.warning(
+                    "This game hides stations with no trains on its day, but your app has a different day's train data. Reload the app, then open the game again.",
+                    { toastId: "train-date-mismatch", autoClose: 12000 },
+                );
             }
 
             // Sent only when Expert Mode is on, so its absence means classic.
@@ -628,16 +689,28 @@ export const OptionDrawers = ({ className }: { className?: string }) => {
                                     />
                                 </SidebarMenu>
                             )}
-                            <Button
-                                variant="outline"
-                                onClick={() => {
-                                    startAtCentralStation();
-                                    // Show the pin, not the drawer over it.
-                                    setIsOptionsOpen(false);
-                                }}
-                            >
-                                Start at the most central station
-                            </Button>
+                            {(touchesManhattan
+                                ? ([
+                                      "anywhere",
+                                      "Manhattan",
+                                      "outside Manhattan",
+                                  ] as const)
+                                : (["anywhere"] as const)
+                            ).map((region) => (
+                                <Button
+                                    key={region}
+                                    variant="outline"
+                                    onClick={() => {
+                                        startAtCentralStation(region);
+                                        // Show the pin, not the drawer over it.
+                                        setIsOptionsOpen(false);
+                                    }}
+                                >
+                                    {region === "anywhere"
+                                        ? "Start at the most central station"
+                                        : `Most central, ${region}`}
+                                </Button>
+                            ))}
                             <Separator className="bg-slate-300 w-[280px]" />
                             <label className="flex flex-row items-center gap-2 cursor-pointer text-2xl font-semibold font-poppins">
                                 Expert Mode?

@@ -68,6 +68,7 @@ import {
     reachabilityClassifications,
     reachabilityOverrides as reachabilityOverridesAtom,
     reachabilityResult as reachabilityResultAtom,
+    servedStationsDate,
     showCitiBikeStations as showCitiBikeStationsAtom,
     trainStations,
     triggerLocalRefresh,
@@ -126,6 +127,11 @@ import {
     safeUnion,
     stationsSignature,
 } from "@/maps/geo-utils";
+import {
+    hasTrainsThatDay,
+    TRAIN_DATA_DATE,
+    TRAIN_TIMES_DATE,
+} from "@/maps/geo-utils/trainService";
 import {
     facilitiesNearStation,
     filterCirclesByReachability,
@@ -208,6 +214,7 @@ export const ZoneSidebar = () => {
     const mergeDuplicates = useStore(mergeDuplicatesAtom);
     const includeDefaultStations = useStore(includeDefaultStationsAtom);
     const activeStationsOnly = useStore(activeStationsOnlyAtom);
+    const servedStationsOnly = useStore(servedStationsDate) === TRAIN_DATA_DATE;
     const useBundledStations = useStore(useBundledStationsAtom);
     const excludeHeritageRailways = useStore(excludeHeritageRailwaysAtom);
     const $enableBusHubs = useStore(enableBusHubsAtom);
@@ -801,6 +808,10 @@ export const ZoneSidebar = () => {
 
                 if (superseded()) return;
 
+                if (servedStationsOnly) {
+                    places = places.filter(hasTrainsThatDay);
+                }
+
                 // Bus hub house rule: stops pooling ≥5 distinct lines
                 // (clustered at 0.2 mi) become hiding zones, unless within
                 // 0.25 mi of a rail station already in `places`. Runs its
@@ -885,6 +896,7 @@ export const ZoneSidebar = () => {
         mergeDuplicates,
         activeStationsOnly,
         excludeHeritageRailways,
+        servedStationsOnly,
         $enableBusHubs,
         useBundledStations,
         refreshTick,
@@ -1399,6 +1411,37 @@ export const ZoneSidebar = () => {
                                     a closed stop is still tagged like an active
                                     station).
                                 </p>
+                            </SidebarMenuItem>
+                            <SidebarMenuItem className={MENU_ITEM_CLASSNAME}>
+                                <div className="flex flex-row items-center justify-between w-full">
+                                    <Label className="font-semibold font-poppins flex items-center gap-1.5">
+                                        Only stations with trains on{" "}
+                                        {TRAIN_TIMES_DATE}?
+                                        {isHidingZoneLoading && (
+                                            <Loader2 className="h-3.5 w-3.5 animate-spin opacity-70" />
+                                        )}
+                                    </Label>
+                                    <Checkbox
+                                        checked={servedStationsOnly}
+                                        onCheckedChange={(v) =>
+                                            servedStationsDate.set(
+                                                v ? TRAIN_DATA_DATE : null,
+                                            )
+                                        }
+                                        disabled={$isLoading}
+                                    />
+                                </div>
+                            </SidebarMenuItem>
+                            <SidebarMenuItem
+                                className={cn(
+                                    MENU_ITEM_CLASSNAME,
+                                    "text-xs text-muted-foreground leading-4 -mt-1",
+                                )}
+                            >
+                                Removes subway, LIRR and Metro-North stations
+                                where no trains stop from 10am to 6pm that day,
+                                planned work included. Other stations stay.
+                                Leave off for games on any other day.
                             </SidebarMenuItem>
                             <SidebarMenuItem className={MENU_ITEM_CLASSNAME}>
                                 <div className="flex flex-row items-center justify-between w-full">

@@ -4,32 +4,15 @@ import type { FeatureCollection, MultiPolygon, Polygon } from "geojson";
 import trains from "@/data/nyc-train-graph.json";
 import type { StationPlace } from "@/maps/api";
 import { areaPolygons } from "@/maps/geo-utils/operators";
-
-/** The day the train times are for, e.g. "Sat, Dec 5, 2026" (10am-6pm). */
-export const TRAIN_TIMES_DATE = new Date(
-    Number(trains.date.slice(0, 4)),
-    Number(trains.date.slice(4, 6)) - 1,
-    Number(trains.date.slice(6)),
-).toLocaleDateString("en-US", {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-});
+import {
+    AT_STATION_MILES,
+    type LngLat,
+    milesBetween,
+} from "@/maps/geo-utils/trainService";
 
 const WALK_MPH = 3;
-/** A place this close to a train station in the data is that station. */
-const AT_STATION_MILES = 0.15;
 /** Same-named stations this close are one complex (14 St-Union Sq is three). */
 const SAME_COMPLEX_MILES = 0.2;
-
-type LngLat = number[];
-
-/** Flat-earth distance: plenty accurate across a game area, and fast. */
-function milesBetween(a: LngLat, b: LngLat): number {
-    const midLat = ((a[1] + b[1]) / 2) * (Math.PI / 180);
-    return Math.hypot((a[0] - b[0]) * Math.cos(midLat), a[1] - b[1]) * 69.09;
-}
 
 const walkMinutes = (miles: number) => (miles / WALK_MPH) * 60;
 
