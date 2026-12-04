@@ -28,6 +28,7 @@ import {
 } from "@/lib/context";
 import { CacheType, clearCache } from "@/maps/api";
 import { lngLatToText } from "@/maps/geo-utils";
+import { mergedOutlines } from "@/maps/geo-utils/operators";
 import type {
     CustomMatchingQuestion,
     CustomMeasuringQuestion,
@@ -291,8 +292,9 @@ export const PolygonDraw = () => {
 
         group.clearLayers();
         if (!$polyGeoJSON) return;
-        turf.flatten($polyGeoJSON).features.forEach((feature: any) => {
-            if (turf.getType(feature) !== "Polygon") return;
+        // A new shape is added to the area, not swapped in for the old one, so
+        // join overlaps: otherwise the old outline shows inside the new one.
+        mergedOutlines($polyGeoJSON).forEach((feature) => {
             const latlngs = L.GeoJSON.coordsToLatLngs(
                 feature.geometry.coordinates,
                 1,

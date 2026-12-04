@@ -562,6 +562,67 @@ export const OptionDrawers = ({ className }: { className?: string }) => {
                             </div>
                             <Separator className="bg-slate-300 w-[280px]" />
                             <label className="flex flex-row items-center gap-2 cursor-pointer text-2xl font-semibold font-poppins">
+                                Starting location?
+                                <Checkbox
+                                    checked={!!$startingLocation}
+                                    onCheckedChange={() => {
+                                        if ($startingLocation === false) {
+                                            const $leafletMapContext =
+                                                leafletMapContext.get();
+
+                                            if ($leafletMapContext) {
+                                                const center =
+                                                    $leafletMapContext.getCenter();
+                                                startingLocation.set({
+                                                    latitude: center.lat,
+                                                    longitude: center.lng,
+                                                });
+                                            } else {
+                                                startingLocation.set({
+                                                    latitude: 0,
+                                                    longitude: 0,
+                                                });
+                                            }
+                                        } else {
+                                            startingLocation.set(false);
+                                        }
+                                    }}
+                                />
+                            </label>
+                            {$startingLocation !== false && (
+                                <SidebarMenu>
+                                    <LatitudeLongitude
+                                        latitude={$startingLocation.latitude}
+                                        longitude={$startingLocation.longitude}
+                                        inlineEdit
+                                        onChange={(latitude, longitude) => {
+                                            $startingLocation.latitude =
+                                                latitude ??
+                                                $startingLocation.latitude;
+                                            $startingLocation.longitude =
+                                                longitude ??
+                                                $startingLocation.longitude;
+
+                                            startingLocation.set({
+                                                ...$startingLocation,
+                                            });
+                                        }}
+                                        label="Starting Location"
+                                    />
+                                </SidebarMenu>
+                            )}
+                            <Button
+                                variant="outline"
+                                onClick={() => {
+                                    startAtCentralStation();
+                                    // Show the pin, not the drawer over it.
+                                    setIsOptionsOpen(false);
+                                }}
+                            >
+                                Start at the most central station
+                            </Button>
+                            <Separator className="bg-slate-300 w-[280px]" />
+                            <label className="flex flex-row items-center gap-2 cursor-pointer text-2xl font-semibold font-poppins">
                                 Expert Mode?
                                 <Checkbox
                                     checked={$expertMode}
@@ -862,62 +923,6 @@ export const OptionDrawers = ({ className }: { className?: string }) => {
                                     />
                                 </SidebarMenu>
                             )}
-                            <label className="flex flex-row items-center gap-2 cursor-pointer text-2xl font-semibold font-poppins">
-                                Starting location?
-                                <Checkbox
-                                    checked={!!$startingLocation}
-                                    onCheckedChange={() => {
-                                        if ($startingLocation === false) {
-                                            const $leafletMapContext =
-                                                leafletMapContext.get();
-
-                                            if ($leafletMapContext) {
-                                                const center =
-                                                    $leafletMapContext.getCenter();
-                                                startingLocation.set({
-                                                    latitude: center.lat,
-                                                    longitude: center.lng,
-                                                });
-                                            } else {
-                                                startingLocation.set({
-                                                    latitude: 0,
-                                                    longitude: 0,
-                                                });
-                                            }
-                                        } else {
-                                            startingLocation.set(false);
-                                        }
-                                    }}
-                                />
-                            </label>
-                            {$startingLocation !== false && (
-                                <SidebarMenu>
-                                    <LatitudeLongitude
-                                        latitude={$startingLocation.latitude}
-                                        longitude={$startingLocation.longitude}
-                                        inlineEdit
-                                        onChange={(latitude, longitude) => {
-                                            $startingLocation.latitude =
-                                                latitude ??
-                                                $startingLocation.latitude;
-                                            $startingLocation.longitude =
-                                                longitude ??
-                                                $startingLocation.longitude;
-
-                                            startingLocation.set({
-                                                ...$startingLocation,
-                                            });
-                                        }}
-                                        label="Starting Location"
-                                    />
-                                </SidebarMenu>
-                            )}
-                            <Button
-                                variant="outline"
-                                onClick={startAtCentralStation}
-                            >
-                                Start at the station closest to the center
-                            </Button>
                         </div>
                     </div>
                 </DrawerContent>

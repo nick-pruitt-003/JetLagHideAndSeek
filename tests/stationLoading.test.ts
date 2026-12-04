@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { StationPlace } from "@/maps/api";
 import { stationsByCenter } from "@/maps/geo-utils/centralStation";
+import { mergedOutlines } from "@/maps/geo-utils/operators";
 
 const square = (west: number, south: number, size = 1) =>
     turf.bboxPolygon([west, south, west + size, south + size]);
@@ -64,6 +65,20 @@ describe("stationsByCenter", () => {
             [station("east", 1.99, 2), station("west", 1.7, 2)],
         );
         expect(ranked[0].place.properties.name).toBe("west");
+    });
+});
+
+describe("mergedOutlines", () => {
+    it("joins overlapping shapes and keeps separate ones apart", () => {
+        const area = (...shapes: ReturnType<typeof square>[]) =>
+            mergedOutlines(turf.featureCollection(shapes));
+        expect(area()).toEqual([]);
+        expect(area(square(0, 0, 4), square(1, 1, 2))).toHaveLength(1);
+        const [joined, ...rest] = area(square(0, 0, 2), square(1, 1, 2));
+        expect(rest).toEqual([]);
+        expect(turf.booleanPointInPolygon([0.5, 0.5], joined)).toBe(true);
+        expect(turf.booleanPointInPolygon([2.5, 2.5], joined)).toBe(true);
+        expect(area(square(0, 0), square(5, 5))).toHaveLength(2);
     });
 });
 

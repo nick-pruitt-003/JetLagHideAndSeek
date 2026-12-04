@@ -196,8 +196,9 @@
         @apply mt-[104px]! md:mt-[40px]!;
     }
 
+    /* Below the fullscreen and "centre on me" buttons (see Map.tsx). */
     div.leaflet-top div.leaflet-control-easyPrint {
-        @apply mt-[140px]! md:mt-[74px]!;
+        @apply mt-[180px]! md:mt-[116px]!;
     }
 
     main.fullscreen div.leaflet-control-easyPrint {

@@ -21,6 +21,8 @@ import { NYC_MAJOR_SUBWAY_STATIONS } from "@/data/nyc-subway-major-stations";
 import { useIsMobile } from "@/hooks/use-mobile";
 import {
     playableTerritoryUnion,
+    questions,
+    reachabilityResult,
     stationCountBaseline,
     trainStations,
 } from "@/lib/context";
@@ -63,6 +65,8 @@ export const StationCountIndicator = () => {
     const $territory = useStore(playableTerritoryUnion);
     const $trainStations = useStore(trainStations);
     const $baseline = useStore(stationCountBaseline);
+    const $questions = useStore(questions);
+    const $reachability = useStore(reachabilityResult);
     // On a phone the full panel was ~220px tall and sat on top of the Share
     // and Tutorial buttons. Show just the count there; tap for the breakdown.
     const isMobile = useIsMobile();
@@ -73,14 +77,15 @@ export const StationCountIndicator = () => {
     const hasLiveStations = liveCount > 0;
 
     // Remember the largest field this game has had so the gauge has an honest
-    // denominator. Territory can also grow (a region added mid-setup), so take
-    // the max rather than only the first value seen.
+    // denominator. Before anything has narrowed the field, that is simply the
+    // current count: a bigger remembered one belongs to a previous area.
+    const untouched = $questions.length === 0 && !$reachability;
     useEffect(() => {
         if (!hasLiveStations) return;
-        if ($baseline === null || liveCount > $baseline) {
+        if ($baseline === null || liveCount > $baseline || untouched) {
             stationCountBaseline.set(liveCount);
         }
-    }, [hasLiveStations, liveCount, $baseline]);
+    }, [hasLiveStations, liveCount, $baseline, untouched]);
 
     const fallback = useMemo(() => {
         if (hasLiveStations) return null;
