@@ -237,3 +237,58 @@ describe("fetchRegionQueries", () => {
         expect([...regions].every((id) => id === "1" || id === "2")).toBe(true);
     });
 });
+
+describe("error pages sent with status 200", () => {
+    beforeEach(() => {
+        vi.useFakeTimers();
+        vi.resetModules();
+    });
+    afterEach(() => {
+        vi.useRealTimers();
+        vi.unstubAllGlobals();
+    });
+
+    const errorPage = () =>
+        new Response('<?xml version="1.0" encoding="UTF-8"?><html></html>', {
+            headers: { "content-type": "text/html; charset=utf-8" },
+        });
+
+    const stubCache = (stored: Record<string, Response> = {}) => {
+        const entries = new Map(Object.entries(stored));
+        vi.stubGlobal("caches", {
+            open: async () => ({
+                match: async (url: string) => entries.get(url)?.clone(),
+                put: async (url: string, res: Response) => {
+                    entries.set(url, res);
+                },
+                delete: async (url: string) => entries.delete(url),
+            }),
+        });
+        return entries;
+    };
+
+    it("lets a slower server with real data win, and caches only that", async () => {
+        const entries = stubCache();
+        const { fetchRegionQueries } = await import("@/maps/api/overpass");
+        vi.stubGlobal("fetch", async (url: string) => {
+            if (decodeURIComponent(String(url)).includes("private.coffee"))
+                return errorPage();
+            await new Promise((r) => setTimeout(r, 10_000));
+            return Response.json({ elements: [{ type: "node", id: 7 }] });
+        });
+        const result = fetchRegionQueries(["[out:json];node(7);out;"]);
+        await vi.advanceTimersByTimeAsync(20_000);
+        expect(await result).toEqual([{ type: "node", id: 7 }]);
+        for (const res of entries.values()) {
+            expect(res.headers.get("content-type")).toContain("json");
+        }
+    });
+
+    it("replaces an error page that an older version cached", async () => {
+        const url = "https://example.com/data";
+        stubCache({ [url]: errorPage() });
+        const { cacheFetch } = await import("@/maps/api/cache");
+        vi.stubGlobal("fetch", async () => Response.json({ fresh: true }));
+        expect(await (await cacheFetch(url)).json()).toEqual({ fresh: true });
+    });
+});

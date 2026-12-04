@@ -169,6 +169,14 @@ export function directFetchAllowed(directUrl: string): boolean {
 let directNetworkBlocked = false;
 
 /**
+ * True for a web page where data was expected. Every API here serves JSON, but
+ * a broken Overpass server can answer 200 with an XHTML error page (seen on
+ * private.coffee, 2026-12-03), and so can a Wi-Fi sign-in page.
+ */
+const isErrorPage = (response: Response): boolean =>
+    /\b(html|xml)\b/i.test(response.headers.get("content-type") ?? "");
+
+/**
  * fetch() that aborts after the query's own [timeout:N] budget (+ buffer,
  * capped by MAX) so a hang can't freeze the app while a valid slow query
  * still finishes. Falls back to a plain fetch if AbortSignal.timeout is
@@ -184,6 +192,9 @@ let directNetworkBlocked = false;
  * Timeouts/aborts do NOT trigger the fallback — a query that exhausted its
  * budget directly is just slow, and re-running it through the proxy would
  * double the wait for the same result.
+ *
+ * A 200 that is really an error page comes back as a 502, so it can't win a
+ * mirror race or be cached as data.
  */
 export const timedFetch = async (
     url: string,
@@ -208,11 +219,17 @@ export const timedFetch = async (
         return parts[0];
     };
 
-    const doFetch = (target: string) =>
-        fetch(target, {
+    const doFetch = async (target: string) => {
+        const response = await fetch(target, {
             ...init,
             signal: combinedSignal(target),
         });
+        if (!response.ok || !isErrorPage(response)) return response;
+        return new Response(response.body, {
+            status: 502,
+            statusText: "Error page instead of data",
+        });
+    };
 
     let direct = directNetworkBlocked ? null : directUrlFromProxied(url);
     if (direct && !directFetchAllowed(direct)) direct = null;
@@ -298,7 +315,7 @@ export const cacheFetch = async (
 
         const cachedResponse = await cache.match(url);
         if (cachedResponse) {
-            if (!cachedResponse.ok) {
+            if (!cachedResponse.ok || isErrorPage(cachedResponse)) {
                 await cache.delete(url);
             } else {
                 return cachedResponse.clone();
