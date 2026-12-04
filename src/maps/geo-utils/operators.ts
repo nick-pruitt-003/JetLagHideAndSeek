@@ -26,20 +26,22 @@ export const safeUnion = (input: FeatureCollection<Polygon | MultiPolygon>) => {
 
 /**
  * The separate outlines of an area, with overlapping shapes joined into one.
- * Falls back to the shapes as drawn if they can't be joined.
+ * Pasted areas can hold points or lines, or be a single feature; only their
+ * polygons count. Falls back to the shapes as drawn if they can't be joined.
  */
 export const mergedOutlines = (
-    area: FeatureCollection<Polygon | MultiPolygon>,
+    area: FeatureCollection | Feature,
 ): Feature<Polygon>[] => {
-    if (area.features.length === 0) return [];
-    let merged: typeof area | Feature<Polygon | MultiPolygon> = area;
+    const shapes = turf
+        .flatten(area as FeatureCollection<Polygon>)
+        .features.filter((f) => turf.getType(f) === "Polygon");
+    if (shapes.length < 2) return shapes;
     try {
-        merged = safeUnion(area);
+        return turf.flatten(safeUnion(turf.featureCollection(shapes)))
+            .features as Feature<Polygon>[];
     } catch {
-        /* keep the shapes as drawn */
+        return shapes;
     }
-    return turf.flatten(merged as Feature<Polygon | MultiPolygon>)
-        .features as Feature<Polygon>[];
 };
 
 export const holedMask = (

@@ -80,6 +80,19 @@ describe("mergedOutlines", () => {
         expect(turf.booleanPointInPolygon([2.5, 2.5], joined)).toBe(true);
         expect(area(square(0, 0), square(5, 5))).toHaveLength(2);
     });
+
+    it("uses only the polygons of a pasted area", () => {
+        const point = turf.point([0.5, 0.5]);
+        const line = turf.lineString([
+            [0, 0],
+            [1, 1],
+        ]);
+        const shape = square(0, 0);
+        const mixed = turf.featureCollection<any>([shape, point, line]);
+        expect(mergedOutlines(mixed)).toHaveLength(1);
+        expect(mergedOutlines(shape)).toHaveLength(1);
+        expect(mergedOutlines(point)).toEqual([]);
+    });
 });
 
 describe("polyClausesForOverpass", () => {
