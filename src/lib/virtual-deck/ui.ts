@@ -55,6 +55,37 @@ const forSize = (text: string, size: Size) =>
         (_, s, m, l) => [s, m, l][size],
     );
 
+/** Grid cells (1-9) holding a pip, by face. */
+const PIPS = [
+    [5],
+    [1, 9],
+    [1, 5, 9],
+    [1, 3, 7, 9],
+    [1, 3, 5, 7, 9],
+    [1, 3, 4, 6, 7, 9],
+];
+/** The cube rotation [x, y] that turns each face to the front. */
+const TURNS = [
+    [0, 0],
+    [-90, 0],
+    [0, -90],
+    [0, 90],
+    [90, 0],
+    [0, 180],
+];
+
+const dieCube = (face: number, i: number) => {
+    const [x, y] = TURNS[face - 1];
+    return `<div class="die" style="--x:${x}deg;--y:${y}deg;--i:${i}">${PIPS.map(
+        (cells) =>
+            `<div>${cells.map((c) => `<i style="grid-area:${Math.ceil(c / 3)}/${((c - 1) % 3) + 1}"></i>`).join("")}</div>`,
+    ).join("")}</div>`;
+};
+
+/** How many dice a casting cost asks for, e.g. "Roll 2 dice". */
+const diceIn = (cost = "") =>
+    Number(/\broll (\d) dice\b/i.exec(cost)?.[1] ?? 0);
+
 const clock = (ms: number) =>
     new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 
@@ -256,7 +287,7 @@ ${over ? `<p class="warn">Over your hand limit. Play or discard ${over} card${ov
 ${s.hand.length ? `<div class="cards">${s.hand.map((c) => cardFace(s, c, "open")).join("")}</div>` : `<p class="empty">Your hand is empty. Answer a question to draw.</p>`}
 ${s.active.length ? `<h2>Active curses</h2><div class="active">${s.active.map((a) => activeRow(s, a)).join("")}</div>` : ""}
 <details><summary>History</summary><ol class="log">${s.log.map((l) => `<li>${esc(l)}</li>`).join("")}</ol></details>
-<div class="bar"><button type="button" class="go" data-act="question"${over ? " disabled" : ""}>I answered a question</button><div class="row"><button type="button" data-act="other"${over ? " disabled" : ""}>Other draw</button><button type="button" data-act="die">Roll die</button><button type="button" data-act="undo"${saved.past.length ? "" : " disabled"}>Undo</button><button type="button" data-act="ask-end"${over ? " disabled" : ""}>Found</button></div></div>`;
+<div class="bar"><button type="button" class="go" data-act="question"${over ? " disabled" : ""}>I answered a question</button><div class="row"><button type="button" data-act="other"${over ? " disabled" : ""}>Other draw</button><button type="button" data-act="dice">Roll dice</button><button type="button" data-act="undo"${saved.past.length ? "" : " disabled"}>Undo</button><button type="button" data-act="ask-end"${over ? " disabled" : ""}>Found</button></div></div>`;
     };
 
     function render() {
@@ -297,6 +328,19 @@ ${gamble ? `<div class="row"><button type="button" data-act="gamble">Roll first:
             `<p>For anything the question button doesn't cover.</p><div class="options"><label>Draw<input id="other-draw" type="number" inputmode="numeric" min="1" max="20" value="1"></label><label>Keep<input id="other-keep" type="number" inputmode="numeric" min="0" max="20" value="1"></label></div><div class="row"><button type="button" class="go" data-act="draw-other">Draw</button>${closeButton}</div>`,
         );
 
+    const showDice = (faces: number[] = []) => {
+        const sum = faces.reduce((a, b) => a + b, 0);
+        const result =
+            faces.length > 1
+                ? `<b>${faces.join(" + ")} = ${sum}</b>${faces.length === 2 ? `<small>As a two-digit number: ${faces.join("")}</small>` : ""}`
+                : `<b>${sum}</b>`;
+        show(
+            "Roll dice",
+            `${faces.length ? `<div class="dice" aria-hidden="true">${faces.map(dieCube).join("")}</div><p class="rolled" style="--n:${faces.length}" role="status">${result}</p>` : `<p>How many dice?</p>`}
+<div class="row">${[1, 2, 3].map((n) => `<button type="button"${n === faces.length ? ' class="go"' : ""} data-act="roll" data-n="${n}">${n === faces.length ? "Again: " : ""}${n} ${n === 1 ? "die" : "dice"}</button>`).join("")}</div><div class="row">${open ? `<button type="button" data-act="back-to-card">Back to card</button>` : ""}${closeButton}</div>`,
+        );
+    };
+
     const showCard = (s: DeckState) => {
         if (!open) return;
         const { card } = open;
@@ -330,7 +374,7 @@ ${options.length ? `<p><b>Discard to pay</b></p><div class="options">${options.m
 ${playable && def.pay?.all ? `<p><b>Playing this discards ${def.pay.not ? "everything in your hand except time bonuses" : "the rest of your hand"}.</b></p>` : ""}
 ${playable && def.pay?.random ? `<p>The deck picks the card you lose.</p>` : ""}
 ${problem ? `<p class="soft">${esc(problem)}</p>` : ""}
-<div class="row">${playable ? `<button type="button" class="go" data-act="play"${problem ? " disabled" : ""}>${def.kind === "curse" ? "Cost met: cast it" : "Play"}</button>` : ""}${playable && def.attempt ? `<button type="button" data-act="fail">Missed my attempt</button>` : ""}</div>
+${playable && diceIn(def.cost) ? `<div class="row"><button type="button" data-act="roll" data-n="${diceIn(def.cost)}">Roll ${diceIn(def.cost)} dice</button></div>` : ""}<div class="row">${playable ? `<button type="button" class="go" data-act="play"${problem ? " disabled" : ""}>${def.kind === "curse" ? "Cost met: cast it" : "Play"}</button>` : ""}${playable && def.attempt ? `<button type="button" data-act="fail">Missed my attempt</button>` : ""}</div>
 <div class="row">${def.kind === "curse" ? `<button type="button" data-act="copy">Copy text for seekers</button>` : ""}<button type="button" data-act="discard">Discard</button>${closeButton}</div>`,
         );
     };
@@ -370,11 +414,23 @@ ${problem ? `<p class="soft">${esc(problem)}</p>` : ""}
             if (draw < 1) return toast("Draw at least 1.");
             commit(deck.drawOther(s, draw, Math.max(0, value("other-keep"))));
         },
-        die: () =>
-            show(
-                "Die roll",
-                `<p class="die">${deck.roll()}</p><div class="row"><button type="button" class="go" data-act="die">Roll again</button>${closeButton}</div>`,
-            ),
+        dice: () => {
+            open = null;
+            showDice();
+        },
+        roll: (d, s) => {
+            // A double tap must not replace a roll nobody has seen yet.
+            if (sheet.querySelector(".rolled")?.getAnimations().length) return;
+            const faces = Array.from({ length: Number(d.n) }, () =>
+                deck.roll(),
+            );
+            const line = `Dice: ${faces.join(", ")}.`;
+            saved.state = { ...s, log: [line, ...s.log].slice(0, 60) };
+            save();
+            render();
+            showDice(faces);
+        },
+        "back-to-card": (_, s) => showCard(s),
         play: (_, s) => {
             if (!open) return;
             commit(

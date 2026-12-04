@@ -353,12 +353,90 @@ dialog button {
     gap: 8px;
     margin-top: 12px;
 }
+.dice {
+    display: flex;
+    justify-content: center;
+    gap: 28px;
+    padding: 34px 0 26px;
+    perspective: 700px;
+}
 .die {
-    margin: 16px 0;
-    font-size: 84px;
-    line-height: 1;
-    font-weight: 850;
+    --size: 68px;
+    position: relative;
+    width: var(--size);
+    height: var(--size);
+    transform-style: preserve-3d;
+    transform: rotateX(var(--x)) rotateY(var(--y));
+    animation: tumble calc(0.9s + var(--i) * 0.2s)
+        cubic-bezier(0.2, 0.7, 0.3, 1) backwards;
+}
+.die > div {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    grid-template: repeat(3, 1fr) / repeat(3, 1fr);
+    place-items: center;
+    padding: 9px;
+    border-radius: 10px;
+    background: var(--paper);
+    box-shadow: inset 0 0 10px rgb(27 36 48 / 0.35);
+    backface-visibility: hidden;
+    transform: var(--turn) translateZ(calc(var(--size) / 2));
+}
+/* Opposite faces add up to 7, like real dice. */
+.die > :nth-child(1) {
+    --turn: rotateY(0deg);
+}
+.die > :nth-child(2) {
+    --turn: rotateX(90deg);
+}
+.die > :nth-child(3) {
+    --turn: rotateY(90deg);
+}
+.die > :nth-child(4) {
+    --turn: rotateY(-90deg);
+}
+.die > :nth-child(5) {
+    --turn: rotateX(-90deg);
+}
+.die > :nth-child(6) {
+    --turn: rotateY(180deg);
+}
+.die i {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--print);
+}
+.rolled {
+    margin: 0 0 16px;
     text-align: center;
+    animation: reveal 0.2s calc(0.7s + var(--n) * 0.2s) backwards;
+}
+.rolled b {
+    display: block;
+    font-size: 34px;
+    line-height: 1.2;
+}
+@keyframes tumble {
+    from {
+        transform: translateY(-60px) rotateX(calc(var(--x) + 720deg))
+            rotateY(calc(var(--y) - 1080deg));
+    }
+    to {
+        transform: translateY(0) rotateX(var(--x)) rotateY(var(--y));
+    }
+}
+@keyframes reveal {
+    from {
+        opacity: 0;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .die,
+    .rolled {
+        animation: none;
+    }
 }
 #toast {
     position: fixed;
