@@ -12,7 +12,7 @@ import type {
 import L from "leaflet";
 import uniqBy from "lodash/uniqBy";
 import { useEffect, useRef, useState } from "react";
-import { FeatureGroup, Marker, Polygon, Polyline } from "react-leaflet";
+import { FeatureGroup, Marker, Polygon, Polyline, useMap } from "react-leaflet";
 import { EditControl } from "react-leaflet-draw";
 
 import { LatitudeLongitude } from "@/components/LatLngPicker";
@@ -28,7 +28,7 @@ import {
 } from "@/lib/context";
 import { CacheType, clearCache } from "@/maps/api";
 import { lngLatToText } from "@/maps/geo-utils";
-import { mergedOutlines } from "@/maps/geo-utils/operators";
+import { areaPolygons, mergedOutlines } from "@/maps/geo-utils/operators";
 import type {
     CustomMatchingQuestion,
     CustomMeasuringQuestion,
@@ -164,7 +164,12 @@ export const PolygonDraw = () => {
     const $questions = useStore(questions);
     const $polyGeoJSON = useStore(polyGeoJSON);
 
+    const map = useMap();
     const featureRef = useRef<any | null>(null);
+
+    /** Show each drawn shape's own line while one is being picked. */
+    const showEachShape = (show: boolean) =>
+        map.getContainer().classList.toggle("editing-areas", show);
 
     let question: Question | undefined;
 
@@ -292,19 +297,40 @@ export const PolygonDraw = () => {
 
         group.clearLayers();
         if (!$polyGeoJSON) return;
-        // A new shape is added to the area, not swapped in for the old one, so
-        // join overlaps: otherwise the old outline shows inside the new one.
-        mergedOutlines($polyGeoJSON).forEach((feature) => {
-            const latlngs = L.GeoJSON.coordsToLatLngs(
-                feature.geometry.coordinates,
-                1,
-            );
+        const toLatLngs = (shape: Feature<GeoJSONPolygon>) =>
+            L.GeoJSON.coordsToLatLngs(shape.geometry.coordinates, 1);
+
+        // Biggest first, so a shape inside another stays on top and clickable.
+        const shapes = areaPolygons($polyGeoJSON).sort(
+            (a, b) => turf.area(b) - turf.area(a),
+        );
+        shapes.forEach((shape) => {
             // Match the shapeOptions used when drawing fresh polygons.
             group.addLayer(
-                L.polygon(latlngs, { fillOpacity: 0, isBoundary: true } as any),
+                L.polygon(toLatLngs(shape), {
+                    fillOpacity: 0,
+                    isBoundary: true,
+                    className: "drawn-area",
+                } as any),
             );
         });
-    }, [$drawingQuestionKey, $polyGeoJSON]);
+
+        // Each shape stays its own layer so it can be edited or deleted alone,
+        // but its line is hidden until then (see globals.css). What shows is
+        // one outline around them all, without the lines where they overlap.
+        const outline = L.featureGroup(
+            mergedOutlines(shapes).map((shape) =>
+                L.polygon(toLatLngs(shape), {
+                    fill: false,
+                    interactive: false,
+                    className: "drawn-area-outline",
+                }),
+            ),
+        ).addTo(map);
+        return () => {
+            outline.remove();
+        };
+    }, [map, $drawingQuestionKey, $polyGeoJSON]);
 
     return (
         <FeatureGroup ref={featureRef}>
@@ -380,6 +406,10 @@ export const PolygonDraw = () => {
                 onCreated={() => onChange()}
                 onEdited={() => onChange("edited")}
                 onDeleted={() => onChange()}
+                onEditStart={() => showEachShape(true)}
+                onEditStop={() => showEachShape(false)}
+                onDeleteStart={() => showEachShape(true)}
+                onDeleteStop={() => showEachShape(false)}
             />
         </FeatureGroup>
     );

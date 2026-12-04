@@ -196,6 +196,16 @@
         @apply mt-[104px]! md:mt-[40px]!;
     }
 
+    /* Overlapping drawn areas: one joined outline, until one is being edited
+       or deleted (see PolygonDraw.tsx). */
+    .leaflet-container:not(.editing-areas) .drawn-area {
+        stroke-opacity: 0;
+    }
+
+    .leaflet-container.editing-areas .drawn-area-outline {
+        display: none;
+    }
+
     /* Below the fullscreen and "centre on me" buttons (see Map.tsx). */
     div.leaflet-top div.leaflet-control-easyPrint {
         @apply mt-[180px]! md:mt-[116px]!;
