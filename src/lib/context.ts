@@ -8,6 +8,7 @@ import type {
 import type { Map } from "leaflet";
 import { atom, computed, onSet } from "nanostores";
 
+import { EXPERT_RADAR_PRESETS, radarSetting } from "@/lib/expert-mode";
 import { gameKey } from "@/lib/game-slot";
 import { buildReachabilityPayload } from "@/lib/share/reachability-payload";
 import type { ReachabilityResult } from "@/lib/transit/types";
@@ -175,6 +176,22 @@ export const questions = persistentAtom<Questions>(gameKey("questions"), [], {
 });
 export const addQuestion = (question: DeepPartial<Question>) =>
     questionModified(questions.get().push(questionSchema.parse(question)));
+
+/** New radar; in Expert Mode it starts at the game size's largest distance. */
+export const addRadar = (lat: number, lng: number) =>
+    addQuestion({
+        id: "radius",
+        data: {
+            lat,
+            lng,
+            ...(expertMode.get()
+                ? radarSetting(
+                      EXPERT_RADAR_PRESETS[gameSize.get()].at(-1)!,
+                      defaultUnit.get(),
+                  )
+                : {}),
+        },
+    });
 
 export const questionModified = (..._: any[]) => {
     questions.set([...questions.get()]);

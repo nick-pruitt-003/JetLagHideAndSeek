@@ -65,6 +65,12 @@ export const EXPERT_RADAR_PRESETS: Record<GameSize, DistancePreset[]> = {
     ],
 };
 
+/** A radar preset in the app's unit; metric games use the book's figure. */
+export const radarSetting = (preset: DistancePreset, unit: Units) =>
+    unit === "miles"
+        ? { radius: preset.miles, unit: "miles" as const }
+        : { radius: preset.kilometers, unit: "kilometers" as const };
+
 /** Thermometer distances [p.32]; the book gives miles only. */
 export const EXPERT_THERMOMETER_MILES: Record<GameSize, number[]> = {
     small: [2, 5],

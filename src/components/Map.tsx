@@ -33,6 +33,7 @@ import {
 import {
     additionalMapGeoLocations,
     addQuestion,
+    addRadar,
     animateMapMovements,
     autoZoom,
     baseTileLayer,
@@ -765,13 +766,7 @@ export const Map = ({ className }: { className?: string }) => {
                     {
                         text: "Add Radius",
                         callback: (e: any) =>
-                            addQuestion({
-                                id: "radius",
-                                data: {
-                                    lat: e.latlng.lat,
-                                    lng: e.latlng.lng,
-                                },
-                            }),
+                            addRadar(e.latlng.lat, e.latlng.lng),
                     },
                     {
                         text: "Add Thermometer",

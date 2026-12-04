@@ -196,3 +196,34 @@ describe("weather questions", () => {
         hiderMode.set(false);
     });
 });
+
+describe("addRadar", () => {
+    it("starts at a distance the game size allows", async () => {
+        const { addRadar, defaultUnit, expertMode, gameSize, questions } =
+            await import("@/lib/context");
+        const added = () => {
+            questions.set([]);
+            addRadar(40.7, -74);
+            const { radius, unit } = questions.get()[0].data as any;
+            return [radius, unit];
+        };
+        try {
+            expertMode.set(true);
+            gameSize.set("medium");
+            expect(added()).toEqual([5, "miles"]);
+            gameSize.set("large");
+            expect(added()).toEqual([50, "miles"]);
+            gameSize.set("small");
+            defaultUnit.set("kilometers");
+            expect(added()).toEqual([10, "kilometers"]);
+            defaultUnit.set("miles");
+            expertMode.set(false);
+            expect(added()).toEqual([50, "miles"]);
+        } finally {
+            defaultUnit.set("miles");
+            expertMode.set(false);
+            gameSize.set("medium");
+            questions.set([]);
+        }
+    });
+});

@@ -13,6 +13,7 @@ import {
 import { SidebarMenuButton } from "@/components/ui/sidebar-l";
 import {
     addQuestion,
+    addRadar,
     defaultCustomQuestions,
     expertMode,
     isLoading,
@@ -33,10 +34,7 @@ export const AddQuestionDialog = ({
         const map = leafletMapContext.get();
         if (!map) return false;
         const center = map.getCenter();
-        addQuestion({
-            id: "radius",
-            data: { lat: center.lat, lng: center.lng },
-        });
+        addRadar(center.lat, center.lng);
         return true;
     };
 

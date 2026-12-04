@@ -15,6 +15,7 @@ import {
 import {
     EXPERT_RADAR_PRESETS,
     EXPERT_THERMOMETER_MILES,
+    radarSetting,
 } from "@/lib/expert-mode";
 import { cn } from "@/lib/utils";
 import type { RadiusQuestion, ThermometerQuestion } from "@/maps/schema";
@@ -69,15 +70,13 @@ export const ExpertRadarPresets = ({
     const $gameSize = useStore(gameSize);
     const $defaultUnit = useStore(defaultUnit);
     if (!$expertMode) return null;
-    const metric = $defaultUnit !== "miles";
 
     return (
         <Chips
             heading={`Expert radars (${$gameSize})`}
             disabled={disabled}
             chips={EXPERT_RADAR_PRESETS[$gameSize].map((preset) => {
-                const radius = metric ? preset.kilometers : preset.miles;
-                const unit = metric ? "kilometers" : "miles";
+                const { radius, unit } = radarSetting(preset, $defaultUnit);
                 return {
                     label: preset.label,
                     selected: data.radius === radius && data.unit === unit,
