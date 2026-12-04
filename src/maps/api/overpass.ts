@@ -61,6 +61,8 @@ import {
     currentCancelEpoch,
     delayUnlessCancelled,
     determineCache,
+    INCOMPLETE_DATA,
+    matchUsable,
     timedFetch,
     wasCancelledSince,
 } from "@/maps/api/cache";
@@ -309,6 +311,15 @@ async function firstOkOrLast(promises: Promise<Response>[]): Promise<Response> {
     });
 }
 
+/**
+ * What a failed query returns. The remark is how callers tell "we don't know"
+ * from "there are none here" (see validateFullFacilityFetch).
+ */
+const failedOverpassData = () => ({
+    elements: [] as any[],
+    remark: "runtime error: request failed",
+});
+
 const getOverpassData = async (
     query: string,
     loadingText?: string,
@@ -430,9 +441,9 @@ const getOverpassData = async (
 
     if (usePost) {
         const cache = await determineCache(cacheType);
-        const cachedResponse = await cache.match(primaryUrl);
-        if (cachedResponse?.ok) {
-            response = cachedResponse.clone();
+        const cachedResponse = await matchUsable(cache, primaryUrl);
+        if (cachedResponse) {
+            response = cachedResponse;
         } else {
             response = await fetchOverpassPostAllMirrors();
         }
@@ -443,9 +454,9 @@ const getOverpassData = async (
         // so without this check a previously fetched query would re-hit the
         // network.
         const cache = await determineCache(cacheType);
-        const cachedResponse = await cache.match(primaryUrl);
-        if (cachedResponse?.ok) {
-            response = cachedResponse.clone();
+        const cachedResponse = await matchUsable(cache, primaryUrl);
+        if (cachedResponse) {
+            response = cachedResponse;
         } else {
             response = await fetchOverpassGetAllMirrors();
         }
@@ -472,7 +483,10 @@ const getOverpassData = async (
         // A user cancel turns in-flight fetches into 599s; don't retry them
         // (or surface an error toast) — just unwind quietly.
         if (wasCancelledSince(_startEpoch)) return { elements: [] };
+        // A query too big for a server's limits will be cut short again.
+        const incomplete = response.statusText === INCOMPLETE_DATA;
         if (
+            !incomplete &&
             _retryCount < OVERPASS_MAX_RETRIES &&
             OVERPASS_RETRYABLE_HTTP.has(response.status)
         ) {
@@ -489,6 +503,7 @@ const getOverpassData = async (
         await debugOverpassFailure(response);
         const tries = _retryCount + 1;
         const hint =
+            incomplete ||
             response.status === 504 ||
             response.status === 502 ||
             response.status === 500
@@ -500,7 +515,7 @@ const getOverpassData = async (
             `OpenStreetMap (Overpass) request failed after ${tries} attempt(s): ${response.status} ${response.statusText}.${hint}`,
             { autoClose: 12000 },
         );
-        return { elements: [] };
+        return failedOverpassData();
     }
 
     let data: unknown;
@@ -534,7 +549,7 @@ const getOverpassData = async (
             }. See console for [Overpass debug].`,
             { autoClose: 12000 },
         );
-        return { elements: [] };
+        return failedOverpassData();
     }
     const raw = (data ?? {}) as { elements?: any[]; [k: string]: unknown };
     return {

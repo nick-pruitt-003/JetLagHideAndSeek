@@ -238,7 +238,7 @@ describe("fetchRegionQueries", () => {
     });
 });
 
-describe("error pages sent with status 200", () => {
+describe("unusable answers sent with status 200", () => {
     beforeEach(() => {
         vi.useFakeTimers();
         vi.resetModules();
@@ -252,6 +252,15 @@ describe("error pages sent with status 200", () => {
         new Response('<?xml version="1.0" encoding="UTF-8"?><html></html>', {
             headers: { "content-type": "text/html; charset=utf-8" },
         });
+
+    /** What lz4 and z really send when a query hits its limits. */
+    const cutShort = () =>
+        new Response(
+            `{"elements": [{"type":"node","id":1}],
+"remark": "runtime error: Query timed out in \\"query\\" at line 1 after 2 seconds."
+}`,
+            { headers: { "content-type": "application/json" } },
+        );
 
     const stubCache = (stored: Record<string, Response> = {}) => {
         const entries = new Map(Object.entries(stored));
@@ -284,9 +293,49 @@ describe("error pages sent with status 200", () => {
         }
     });
 
-    it("replaces an error page that an older version cached", async () => {
-        const url = "https://example.com/data";
-        stubCache({ [url]: errorPage() });
+    it("doesn't let a cut-short answer beat a complete one", async () => {
+        const entries = stubCache();
+        const { fetchRegionQueries } = await import("@/maps/api/overpass");
+        vi.stubGlobal("fetch", async (url: string) => {
+            if (decodeURIComponent(String(url)).includes("lz4"))
+                return cutShort();
+            await new Promise((r) => setTimeout(r, 10_000));
+            return Response.json({ elements: [{ type: "node", id: 7 }] });
+        });
+        const result = fetchRegionQueries(["[out:json];node(7);out;"]);
+        await vi.advanceTimersByTimeAsync(20_000);
+        expect(await result).toEqual([{ type: "node", id: 7 }]);
+        for (const res of entries.values()) {
+            expect(await res.text()).not.toContain("runtime error");
+        }
+    });
+
+    it("says so, without retrying, when every server cuts the query short", async () => {
+        const entries = stubCache();
+        const { findPlacesInZone } = await import("@/maps/api/overpass");
+        const { OVERPASS_INTERPRETER_URLS: urls } =
+            await import("@/maps/api/constants");
+        const { polyGeoJSON } = await import("@/lib/context");
+        polyGeoJSON.set(turf.featureCollection([square(0, 0)]) as any);
+        let asked = 0;
+        vi.stubGlobal("fetch", async () => {
+            asked++;
+            return cutShort();
+        });
+        const result = findPlacesInZone("[amenity=hospital]");
+        await vi.advanceTimersByTimeAsync(60_000);
+        const data = await result;
+        expect(data.elements).toEqual([]);
+        expect(data.remark).toMatch(/^runtime error/);
+        expect(asked).toBe(urls.length);
+        expect(entries.size).toBe(0);
+    });
+
+    it.each([
+        ["an error page", "https://example.com/data", errorPage],
+        ["a cut-short answer", "https://example.com/interpreter", cutShort],
+    ])("replaces %s that an older version cached", async (_, url, bad) => {
+        stubCache({ [url]: bad() });
         const { cacheFetch } = await import("@/maps/api/cache");
         vi.stubGlobal("fetch", async () => Response.json({ fresh: true }));
         expect(await (await cacheFetch(url)).json()).toEqual({ fresh: true });

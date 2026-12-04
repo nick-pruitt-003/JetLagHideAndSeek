@@ -176,6 +176,36 @@ let directNetworkBlocked = false;
 const isErrorPage = (response: Response): boolean =>
     /\b(html|xml)\b/i.test(response.headers.get("content-type") ?? "");
 
+/** Status text for an Overpass answer that was cut short. */
+export const INCOMPLETE_DATA = "Incomplete data";
+
+/**
+ * Why a 200 can't be used as data, or null if it can. Overpass also answers
+ * 200 when it runs out of time or memory: valid JSON holding whatever it had
+ * found so far, plus a "runtime error" remark.
+ */
+async function unusableReason(
+    url: string,
+    response: Response,
+): Promise<string | null> {
+    if (isErrorPage(response)) return "Error page instead of data";
+    if (!/interpreter/.test(url)) return null;
+    const text = await response.clone().text();
+    return /"remark":\s*"runtime error/.test(text) ? INCOMPLETE_DATA : null;
+}
+
+/** A saved answer, unless it's one that should never have been saved. */
+export async function matchUsable(
+    cache: Cache,
+    url: string,
+): Promise<Response | null> {
+    const saved = await cache.match(url);
+    if (!saved) return null;
+    if (saved.ok && !(await unusableReason(url, saved))) return saved;
+    await cache.delete(url);
+    return null;
+}
+
 /**
  * fetch() that aborts after the query's own [timeout:N] budget (+ buffer,
  * capped by MAX) so a hang can't freeze the app while a valid slow query
@@ -193,10 +223,21 @@ const isErrorPage = (response: Response): boolean =>
  * budget directly is just slow, and re-running it through the proxy would
  * double the wait for the same result.
  *
- * A 200 that is really an error page comes back as a 502, so it can't win a
- * mirror race or be cached as data.
+ * A 200 that isn't usable data (see {@link unusableReason}) comes back as a
+ * 599, so it can't win a mirror race or be cached.
  */
 export const timedFetch = async (
+    url: string,
+    init?: RequestInit,
+): Promise<Response> => {
+    const response = await fetchDirectOrProxied(url, init);
+    const reason = response.ok ? await unusableReason(url, response) : null;
+    return reason
+        ? new Response(response.body, { status: 599, statusText: reason })
+        : response;
+};
+
+const fetchDirectOrProxied = async (
     url: string,
     init?: RequestInit,
 ): Promise<Response> => {
@@ -219,17 +260,11 @@ export const timedFetch = async (
         return parts[0];
     };
 
-    const doFetch = async (target: string) => {
-        const response = await fetch(target, {
+    const doFetch = (target: string) =>
+        fetch(target, {
             ...init,
             signal: combinedSignal(target),
         });
-        if (!response.ok || !isErrorPage(response)) return response;
-        return new Response(response.body, {
-            status: 502,
-            statusText: "Error page instead of data",
-        });
-    };
 
     let direct = directNetworkBlocked ? null : directUrlFromProxied(url);
     if (direct && !directFetchAllowed(direct)) direct = null;
@@ -313,14 +348,8 @@ export const cacheFetch = async (
     try {
         const cache = await determineCache(cacheType);
 
-        const cachedResponse = await cache.match(url);
-        if (cachedResponse) {
-            if (!cachedResponse.ok || isErrorPage(cachedResponse)) {
-                await cache.delete(url);
-            } else {
-                return cachedResponse.clone();
-            }
-        }
+        const cachedResponse = await matchUsable(cache, url);
+        if (cachedResponse) return cachedResponse;
 
         const inflightKey = `${cacheType}:${url}`;
         const existingFetch = inFlightFetches.get(inflightKey);
