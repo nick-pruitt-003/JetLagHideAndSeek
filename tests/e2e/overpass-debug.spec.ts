@@ -40,7 +40,8 @@ test("debug overpass 400 queries", async ({ page }) => {
     }
 
     const openHidingZones = page.getByRole("button", {
-        name: "Open Hiding Zones",
+        // "Hiding zones" in the phone footer.
+        name: /^(Open )?Hiding Zones$/i,
     });
     if (await openHidingZones.isVisible()) {
         await openHidingZones.click();

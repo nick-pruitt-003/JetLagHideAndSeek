@@ -441,78 +441,88 @@ export const LatitudeLongitude = ({
                         {coords}
                     </div>
                 </div>
-                <div className="flex gap-2">
-                    <Button
-                        variant="outline"
-                        className="flex-1 px-2"
-                        title="Pick location on map"
-                        disabled={disabled}
-                        onClick={pickOnMap}
-                    >
-                        <MapPinIcon aria-hidden="true" />
-                        Pick on map
-                    </Button>
-                    <Button
-                        variant="outline"
-                        className="flex-1 px-2"
-                        title="Set to current location"
-                        disabled={disabled}
-                        onClick={useMyLocation}
-                    >
-                        <LocateIcon aria-hidden="true" />
-                        My location
-                    </Button>
-                    <Popover open={moreOpen} onOpenChange={setMoreOpen}>
-                        <PopoverTrigger asChild>
-                            <Button
-                                variant="outline"
-                                className="px-3"
-                                title={`More for ${label}`}
-                                aria-label={`More for ${label}`}
-                            >
-                                <EllipsisIcon aria-hidden="true" />
-                            </Button>
-                        </PopoverTrigger>
-                        <PopoverContent
-                            align="end"
-                            className="w-56 p-1 flex flex-col"
+                {/* Words only when there's room: the desktop sidebar is too
+                    narrow for both labels plus More, so it shows icons. */}
+                <div className="@container">
+                    <div className="flex gap-2">
+                        <Button
+                            variant="outline"
+                            className="flex-1 min-w-0 px-2"
+                            title="Pick location on map"
+                            aria-label="Pick on map"
+                            disabled={disabled}
+                            onClick={pickOnMap}
                         >
-                            {[
-                                {
-                                    icon: EditIcon,
-                                    text: "Edit coordinates",
-                                    run: () => setEditing(true),
-                                    off: disabled,
-                                },
-                                {
-                                    icon: ClipboardPasteIcon,
-                                    text: "Paste coordinates",
-                                    run: pasteCoordinates,
-                                    off: disabled,
-                                },
-                                {
-                                    icon: ClipboardCopyIcon,
-                                    text: "Copy coordinates",
-                                    run: copyCoordinates,
-                                    off: false,
-                                },
-                            ].map(({ icon: Icon, text, run, off }) => (
+                            <MapPinIcon aria-hidden="true" />
+                            <span className="hidden @[19rem]:inline">
+                                Pick on map
+                            </span>
+                        </Button>
+                        <Button
+                            variant="outline"
+                            className="flex-1 min-w-0 px-2"
+                            title="Set to current location"
+                            aria-label="My location"
+                            disabled={disabled}
+                            onClick={useMyLocation}
+                        >
+                            <LocateIcon aria-hidden="true" />
+                            <span className="hidden @[19rem]:inline">
+                                My location
+                            </span>
+                        </Button>
+                        <Popover open={moreOpen} onOpenChange={setMoreOpen}>
+                            <PopoverTrigger asChild>
                                 <Button
-                                    key={text}
-                                    variant="ghost"
-                                    className="justify-start h-11"
-                                    disabled={off}
-                                    onClick={() => {
-                                        setMoreOpen(false);
-                                        run();
-                                    }}
+                                    variant="outline"
+                                    className="shrink-0 px-3"
+                                    title={`More for ${label}`}
+                                    aria-label={`More for ${label}`}
                                 >
-                                    <Icon aria-hidden="true" />
-                                    {text}
+                                    <EllipsisIcon aria-hidden="true" />
                                 </Button>
-                            ))}
-                        </PopoverContent>
-                    </Popover>
+                            </PopoverTrigger>
+                            <PopoverContent
+                                align="end"
+                                className="w-56 p-1 flex flex-col"
+                            >
+                                {[
+                                    {
+                                        icon: EditIcon,
+                                        text: "Edit coordinates",
+                                        run: () => setEditing(true),
+                                        off: disabled,
+                                    },
+                                    {
+                                        icon: ClipboardPasteIcon,
+                                        text: "Paste coordinates",
+                                        run: pasteCoordinates,
+                                        off: disabled,
+                                    },
+                                    {
+                                        icon: ClipboardCopyIcon,
+                                        text: "Copy coordinates",
+                                        run: copyCoordinates,
+                                        off: false,
+                                    },
+                                ].map(({ icon: Icon, text, run, off }) => (
+                                    <Button
+                                        key={text}
+                                        variant="ghost"
+                                        className="justify-start h-11"
+                                        disabled={off}
+                                        onClick={() => {
+                                            setMoreOpen(false);
+                                            run();
+                                        }}
+                                    >
+                                        <Icon aria-hidden="true" />
+                                        {text}
+                                    </Button>
+                                ))}
+                            </PopoverContent>
+                        </Popover>
+                    </div>
                 </div>
             </SidebarMenuItem>
             <Dialog open={editing} onOpenChange={setEditing}>
