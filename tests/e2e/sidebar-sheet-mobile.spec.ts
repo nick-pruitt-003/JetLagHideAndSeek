@@ -86,7 +86,7 @@ test("typing a number gets the number pad and hides the footer", async ({
     // squeeze the question to a sliver.
     const footerButton = page
         .locator("[data-mobile=true]")
-        .getByRole("button", { name: "Open Hiding Zones" });
+        .getByRole("button", { name: "Hiding zones" });
     await expect(footerButton).toBeVisible();
     await radius.focus();
     await expect(footerButton).toBeHidden();

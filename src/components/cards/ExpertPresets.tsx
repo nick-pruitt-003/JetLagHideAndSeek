@@ -39,12 +39,13 @@ const Chips = ({
                     key={chip.label}
                     type="button"
                     className={cn(
-                        "rounded-md border px-2 py-1 text-xs font-semibold",
+                        "min-h-9 rounded-md border px-3 py-1 text-sm font-semibold",
                         chip.selected
                             ? "border-primary bg-primary/10 text-primary"
                             : "border-border bg-background text-foreground",
                     )}
                     onClick={chip.onClick}
+                    aria-pressed={chip.selected}
                     disabled={disabled}
                 >
                     {chip.label}
