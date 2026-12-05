@@ -103,53 +103,63 @@ export const ThermometerQuestionComponent = ({
                 disabled={!data.drag || $isLoading}
             />
 
+            {/* Rarely changed mid-game, so folded away to keep the card short. */}
             <SidebarMenuItem>
-                <div
-                    className={cn(
-                        MENU_ITEM_CLASSNAME,
-                        "flex flex-col gap-2 items-stretch",
-                    )}
-                >
-                    <Label className="text-sm font-medium">
-                        Start pin color
-                    </Label>
-                    <Select<IconColorKey>
-                        trigger="Color"
-                        value={data.colorA}
-                        options={{ ...ICON_COLOR_LABELS }}
-                        disabled={!data.drag || $isLoading}
-                        onValueChange={(c) => {
-                            data.colorA = c;
-                            if (data.colorB === c) {
-                                data.colorB = firstPinColorNot(c);
-                            }
-                            questionModified();
-                        }}
-                    />
-                </div>
-            </SidebarMenuItem>
-            <SidebarMenuItem>
-                <div
-                    className={cn(
-                        MENU_ITEM_CLASSNAME,
-                        "flex flex-col gap-2 items-stretch",
-                    )}
-                >
-                    <Label className="text-sm font-medium">End pin color</Label>
-                    <Select<IconColorKey>
-                        trigger="Color"
-                        value={data.colorB}
-                        options={{ ...ICON_COLOR_LABELS }}
-                        disabled={!data.drag || $isLoading}
-                        onValueChange={(c) => {
-                            data.colorB = c;
-                            if (data.colorA === c) {
-                                data.colorA = firstPinColorNot(c);
-                            }
-                            questionModified();
-                        }}
-                    />
-                </div>
+                <details className={cn(MENU_ITEM_CLASSNAME, "block")}>
+                    <summary className="cursor-pointer py-2 text-sm font-medium">
+                        Pin colors
+                    </summary>
+                    <div className="flex flex-col gap-3 pb-2">
+                        <div>
+                            <div
+                                className={cn(
+                                    "flex flex-col gap-2 items-stretch",
+                                )}
+                            >
+                                <Label className="text-sm font-medium">
+                                    Start pin color
+                                </Label>
+                                <Select<IconColorKey>
+                                    trigger="Color"
+                                    value={data.colorA}
+                                    options={{ ...ICON_COLOR_LABELS }}
+                                    disabled={!data.drag || $isLoading}
+                                    onValueChange={(c) => {
+                                        data.colorA = c;
+                                        if (data.colorB === c) {
+                                            data.colorB = firstPinColorNot(c);
+                                        }
+                                        questionModified();
+                                    }}
+                                />
+                            </div>
+                        </div>
+                        <div>
+                            <div
+                                className={cn(
+                                    "flex flex-col gap-2 items-stretch",
+                                )}
+                            >
+                                <Label className="text-sm font-medium">
+                                    End pin color
+                                </Label>
+                                <Select<IconColorKey>
+                                    trigger="Color"
+                                    value={data.colorB}
+                                    options={{ ...ICON_COLOR_LABELS }}
+                                    disabled={!data.drag || $isLoading}
+                                    onValueChange={(c) => {
+                                        data.colorB = c;
+                                        if (data.colorA === c) {
+                                            data.colorA = firstPinColorNot(c);
+                                        }
+                                        questionModified();
+                                    }}
+                                />
+                            </div>
+                        </div>
+                    </div>
+                </details>
             </SidebarMenuItem>
 
             <ExpertThermometerPresets

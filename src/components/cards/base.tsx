@@ -90,14 +90,14 @@ export const QuestionCard = ({
                         aria-expanded={!isCollapsed}
                         aria-label={`${isCollapsed ? "Expand" : "Collapse"} ${label ?? "question"}`}
                         className={cn(
-                            "absolute top-2 left-2 text-white border rounded-md transition-all duration-500",
+                            "absolute top-0.5 left-1 flex h-9 w-9 items-center justify-center text-white transition-all duration-500 [&_svg]:rounded-md [&_svg]:border",
                             isCollapsed && "-rotate-90",
                         )}
                     >
                         <VscChevronDown />
                     </button>
                     <SidebarGroupLabel
-                        className="ml-8 mr-8 cursor-pointer"
+                        className="ml-9 mr-8 cursor-pointer"
                         onClick={toggleCollapse}
                     >
                         {label} {sub && `(${sub})`}
@@ -112,7 +112,12 @@ export const QuestionCard = ({
                         <div className="flex gap-2 pt-2 px-2 justify-center">
                             <Dialog>
                                 <DialogTrigger asChild>
-                                    <Button variant="outline" size="sm">
+                                    <Button
+                                        variant="outline"
+                                        size="sm"
+                                        aria-label="Share question"
+                                        title="Share question"
+                                    >
                                         <VscShare />
                                     </Button>
                                 </DialogTrigger>
@@ -211,6 +216,7 @@ export const QuestionCard = ({
                                         variant="outline"
                                         size="sm"
                                         aria-label="Delete question"
+                                        title="Delete question"
                                     >
                                         <VscTrash />
                                     </Button>
@@ -261,6 +267,17 @@ export const QuestionCard = ({
                                     variant="outline"
                                     size="sm"
                                     onClick={() => setLocked!(!locked)}
+                                    aria-label={
+                                        locked
+                                            ? "Unlock question"
+                                            : "Lock question"
+                                    }
+                                    aria-pressed={!!locked}
+                                    title={
+                                        locked
+                                            ? "Unlock question"
+                                            : "Lock question"
+                                    }
                                 >
                                     {locked ? <LockIcon /> : <UnlockIcon />}
                                 </Button>
