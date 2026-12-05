@@ -199,6 +199,10 @@ const BundledStationsOffer = ({
     );
 };
 
+/** One tappable cell in the two-column grid of station list actions. */
+const ZONE_ACTION_CLASSNAME =
+    "bg-popover hover:bg-accent flex min-h-11 cursor-pointer select-none items-center justify-center rounded-md border border-sidebar-border px-2 text-center text-sm outline-hidden data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50";
+
 export const ZoneSidebar = () => {
     const $displayHidingZones = useStore(displayHidingZones);
     const $questionFinishedMapData = useStore(questionFinishedMapData);
@@ -1311,236 +1315,301 @@ export const ZoneSidebar = () => {
                                 Warning: This feature can drastically slow down
                                 your device.
                             </SidebarMenuItem>
-                            <SidebarMenuItem className={MENU_ITEM_CLASSNAME}>
-                                <div className="flex flex-row items-center justify-between w-full">
-                                    <Label className="font-semibold font-poppins flex items-center gap-1.5">
-                                        Use custom station list?
-                                        {isHidingZoneLoading && (
-                                            <Loader2 className="h-3.5 w-3.5 animate-spin opacity-70" />
-                                        )}
-                                    </Label>
-                                    <Checkbox
-                                        checked={useCustomStations}
-                                        onCheckedChange={(v) =>
-                                            useCustomStationsAtom.set(!!v)
-                                        }
-                                        disabled={$isLoading}
-                                    />
-                                </div>
-                            </SidebarMenuItem>
-                            <SidebarMenuItem className={MENU_ITEM_CLASSNAME}>
-                                <div className="flex flex-row items-center justify-between w-full">
-                                    <Label className="font-semibold font-poppins flex items-center gap-1.5">
-                                        Merge duplicated stations?
-                                        {isHidingZoneLoading && (
-                                            <Loader2 className="h-3.5 w-3.5 animate-spin opacity-70" />
-                                        )}
-                                    </Label>
-                                    <Checkbox
-                                        checked={mergeDuplicates}
-                                        onCheckedChange={(v) =>
-                                            mergeDuplicatesAtom.set(!!v)
-                                        }
-                                        disabled={$isLoading}
-                                    />
-                                </div>
-                            </SidebarMenuItem>
-                            <SidebarMenuItem className={MENU_ITEM_CLASSNAME}>
-                                <div className="flex flex-row items-center justify-between w-full">
-                                    <Label className="font-semibold font-poppins flex items-center gap-1.5">
-                                        Use bundled stations (NY/NJ/CT/PA)?
-                                        {isHidingZoneLoading && (
-                                            <Loader2 className="h-3.5 w-3.5 animate-spin opacity-70" />
-                                        )}
-                                    </Label>
-                                    <Checkbox
-                                        checked={useBundledStations}
-                                        onCheckedChange={(v) =>
-                                            useBundledStationsAtom.set(!!v)
-                                        }
-                                        disabled={$isLoading}
-                                    />
-                                </div>
-                            </SidebarMenuItem>
-                            <SidebarMenuItem
-                                className={cn(
-                                    MENU_ITEM_CLASSNAME,
-                                    "text-xs text-muted-foreground leading-4 -mt-1",
-                                )}
-                            >
-                                Skips Overpass and uses the app&apos;s built-in
-                                station list (NYC Subway, LIRR, Metro-North, NJ
-                                Transit, SEPTA, Amtrak, Hartford Line). Instant
-                                and can&apos;t time out, but only covers the NY
-                                metro region — leave off for games elsewhere.
-                            </SidebarMenuItem>
-                            <SidebarMenuItem className={MENU_ITEM_CLASSNAME}>
-                                <div className="flex flex-row items-center justify-between w-full">
-                                    <Label className="font-semibold font-poppins flex items-center gap-1.5">
-                                        Active stations only?
-                                        {isHidingZoneLoading && (
-                                            <Loader2 className="h-3.5 w-3.5 animate-spin opacity-70" />
-                                        )}
-                                    </Label>
-                                    <Checkbox
-                                        checked={activeStationsOnly}
-                                        onCheckedChange={(v) =>
-                                            activeStationsOnlyAtom.set(!!v)
-                                        }
-                                        disabled={$isLoading}
-                                    />
-                                </div>
-                            </SidebarMenuItem>
-                            <SidebarMenuItem
-                                className={cn(
-                                    MENU_ITEM_CLASSNAME,
-                                    "text-xs text-muted-foreground leading-4 -mt-1",
-                                )}
-                            >
-                                {/* One <p>, because menu items are flex rows:
-                                    bare text around the <span> became three
-                                    side-by-side columns with the tag cut to
-                                    "dis…". */}
-                                <p>
-                                    Filters out disused / suspended stops and
-                                    lifecycle-tagged stations (
-                                    <span className="font-mono text-[0.85em]">
-                                        disused:railway
-                                    </span>
-                                    , etc.). Turn off to match raw OSM (e.g. if
-                                    a closed stop is still tagged like an active
-                                    station).
-                                </p>
-                            </SidebarMenuItem>
-                            <SidebarMenuItem className={MENU_ITEM_CLASSNAME}>
-                                <div className="flex flex-row items-center justify-between w-full">
-                                    <Label className="font-semibold font-poppins flex items-center gap-1.5">
-                                        Only stations with trains on{" "}
-                                        {TRAIN_TIMES_DATE}?
-                                        {isHidingZoneLoading && (
-                                            <Loader2 className="h-3.5 w-3.5 animate-spin opacity-70" />
-                                        )}
-                                    </Label>
-                                    <Checkbox
-                                        checked={servedStationsOnly}
-                                        onCheckedChange={(v) =>
-                                            servedStationsDate.set(
-                                                v ? TRAIN_DATA_DATE : null,
-                                            )
-                                        }
-                                        disabled={$isLoading}
-                                    />
-                                </div>
-                            </SidebarMenuItem>
-                            <SidebarMenuItem
-                                className={cn(
-                                    MENU_ITEM_CLASSNAME,
-                                    "text-xs text-muted-foreground leading-4 -mt-1",
-                                )}
-                            >
-                                Removes subway, LIRR and Metro-North stations
-                                where no trains stop from 10am to 6pm that day,
-                                planned work included. Other stations stay.
-                                Leave off for games on any other day.
-                            </SidebarMenuItem>
-                            <SidebarMenuItem className={MENU_ITEM_CLASSNAME}>
-                                <div className="flex flex-row items-center justify-between w-full">
-                                    <Label className="font-semibold font-poppins flex items-center gap-1.5">
-                                        Exclude heritage / tourist railways?
-                                        {isHidingZoneLoading && (
-                                            <Loader2 className="h-3.5 w-3.5 animate-spin opacity-70" />
-                                        )}
-                                    </Label>
-                                    <Checkbox
-                                        checked={excludeHeritageRailways}
-                                        onCheckedChange={(v) =>
-                                            excludeHeritageRailwaysAtom.set(!!v)
-                                        }
-                                        disabled={$isLoading}
-                                    />
-                                </div>
-                            </SidebarMenuItem>
-                            <SidebarMenuItem
-                                className={cn(
-                                    MENU_ITEM_CLASSNAME,
-                                    "text-xs text-muted-foreground leading-4 -mt-1",
-                                )}
-                            >
-                                Drops stops on preserved / tourism / abandoned
-                                railway lines. Leave off for one-way scenic
-                                routes like Durango–Silverton or Cuyahoga Valley
-                                Scenic, where stations are still meaningful
-                                hiding spots.
-                            </SidebarMenuItem>
-                            <SidebarMenuItem className={MENU_ITEM_CLASSNAME}>
-                                <div className="flex flex-row items-center justify-between w-full">
-                                    <Label className="font-semibold font-poppins flex items-center gap-1.5">
-                                        Bus hubs as hiding zones?
-                                        {isHidingZoneLoading && (
-                                            <Loader2 className="h-3.5 w-3.5 animate-spin opacity-70" />
-                                        )}
-                                    </Label>
-                                    <Checkbox
-                                        checked={$enableBusHubs}
-                                        onCheckedChange={(v) =>
-                                            enableBusHubsAtom.set(!!v)
-                                        }
-                                        disabled={$isLoading}
-                                    />
-                                </div>
-                            </SidebarMenuItem>
-                            <SidebarMenuItem
-                                className={cn(
-                                    MENU_ITEM_CLASSNAME,
-                                    "text-xs text-muted-foreground leading-4 -mt-1",
-                                )}
-                            >
-                                Adds bus stops with at least {BUS_HUB_MIN_LINES}{" "}
-                                distinct bus lines as hiding zones. Stops within{" "}
-                                {BUS_HUB_CLUSTER_MILES} mi of each other count
-                                as one complex (lines pooled), and complexes
-                                within {BUS_HUB_MIN_RAIL_DISTANCE_MILES} mi of a
-                                rail station are skipped. OSM has no frequency
-                                data — check the line list in the zone name to
-                                verify hourly-or-better service yourself.
-                            </SidebarMenuItem>
-                            <SidebarMenuItem className={MENU_ITEM_CLASSNAME}>
-                                <div className="flex flex-row items-center justify-between w-full">
-                                    <Label className="font-semibold font-poppins flex items-center gap-1.5">
-                                        Show Citi Bike docks in zones?
-                                        {isHidingZoneLoading && (
-                                            <Loader2 className="h-3.5 w-3.5 animate-spin opacity-70" />
-                                        )}
-                                    </Label>
-                                    <Checkbox
-                                        checked={$showCitiBike}
-                                        onCheckedChange={(v) =>
-                                            showCitiBikeStationsAtom.set(!!v)
-                                        }
-                                        disabled={$isLoading}
-                                    />
-                                </div>
-                            </SidebarMenuItem>
-                            <SidebarMenuItem
-                                className={cn(
-                                    MENU_ITEM_CLASSNAME,
-                                    "text-xs text-muted-foreground leading-4 -mt-1",
-                                )}
-                            >
-                                Overlays Citi Bike docks that fall inside the
-                                displayed hiding zones (NYC area only).
-                                Display-only intel for bike strats — never
-                                changes which zones qualify.
-                            </SidebarMenuItem>
-                            <SidebarMenuItem className={MENU_ITEM_CLASSNAME}>
-                                <TransitSystemsButton
-                                    className="w-full"
-                                    variant="outline"
+                            {/* Ten switches and the reachability tools used to sit
+                                above the radius and station list, so a phone had to
+                                scroll past them every time. Folded on phones only. */}
+                            <li>
+                                <details
+                                    open={!rightSidebar.isMobile}
+                                    className="rounded-md border border-sidebar-border"
                                 >
-                                    Manage transit systems…
-                                </TransitSystemsButton>
-                            </SidebarMenuItem>
-                            <ReachabilitySection />
+                                    <summary className="flex min-h-11 cursor-pointer items-center px-2 font-semibold font-poppins">
+                                        Station settings and reachability
+                                    </summary>
+                                    <ul className="flex flex-col gap-1 pb-2">
+                                        <SidebarMenuItem
+                                            className={MENU_ITEM_CLASSNAME}
+                                        >
+                                            <div className="flex flex-row items-center justify-between w-full">
+                                                <Label className="font-semibold font-poppins flex items-center gap-1.5">
+                                                    Use custom station list?
+                                                    {isHidingZoneLoading && (
+                                                        <Loader2 className="h-3.5 w-3.5 animate-spin opacity-70" />
+                                                    )}
+                                                </Label>
+                                                <Checkbox
+                                                    checked={useCustomStations}
+                                                    onCheckedChange={(v) =>
+                                                        useCustomStationsAtom.set(
+                                                            !!v,
+                                                        )
+                                                    }
+                                                    disabled={$isLoading}
+                                                />
+                                            </div>
+                                        </SidebarMenuItem>
+                                        <SidebarMenuItem
+                                            className={MENU_ITEM_CLASSNAME}
+                                        >
+                                            <div className="flex flex-row items-center justify-between w-full">
+                                                <Label className="font-semibold font-poppins flex items-center gap-1.5">
+                                                    Merge duplicated stations?
+                                                    {isHidingZoneLoading && (
+                                                        <Loader2 className="h-3.5 w-3.5 animate-spin opacity-70" />
+                                                    )}
+                                                </Label>
+                                                <Checkbox
+                                                    checked={mergeDuplicates}
+                                                    onCheckedChange={(v) =>
+                                                        mergeDuplicatesAtom.set(
+                                                            !!v,
+                                                        )
+                                                    }
+                                                    disabled={$isLoading}
+                                                />
+                                            </div>
+                                        </SidebarMenuItem>
+                                        <SidebarMenuItem
+                                            className={MENU_ITEM_CLASSNAME}
+                                        >
+                                            <div className="flex flex-row items-center justify-between w-full">
+                                                <Label className="font-semibold font-poppins flex items-center gap-1.5">
+                                                    Use bundled stations
+                                                    (NY/NJ/CT/PA)?
+                                                    {isHidingZoneLoading && (
+                                                        <Loader2 className="h-3.5 w-3.5 animate-spin opacity-70" />
+                                                    )}
+                                                </Label>
+                                                <Checkbox
+                                                    checked={useBundledStations}
+                                                    onCheckedChange={(v) =>
+                                                        useBundledStationsAtom.set(
+                                                            !!v,
+                                                        )
+                                                    }
+                                                    disabled={$isLoading}
+                                                />
+                                            </div>
+                                        </SidebarMenuItem>
+                                        <SidebarMenuItem
+                                            className={cn(
+                                                MENU_ITEM_CLASSNAME,
+                                                "text-xs text-muted-foreground leading-4 -mt-1",
+                                            )}
+                                        >
+                                            Skips Overpass and uses the
+                                            app&apos;s built-in station list
+                                            (NYC Subway, LIRR, Metro-North, NJ
+                                            Transit, SEPTA, Amtrak, Hartford
+                                            Line). Instant and can&apos;t time
+                                            out, but only covers the NY metro
+                                            region — leave off for games
+                                            elsewhere.
+                                        </SidebarMenuItem>
+                                        <SidebarMenuItem
+                                            className={MENU_ITEM_CLASSNAME}
+                                        >
+                                            <div className="flex flex-row items-center justify-between w-full">
+                                                <Label className="font-semibold font-poppins flex items-center gap-1.5">
+                                                    Active stations only?
+                                                    {isHidingZoneLoading && (
+                                                        <Loader2 className="h-3.5 w-3.5 animate-spin opacity-70" />
+                                                    )}
+                                                </Label>
+                                                <Checkbox
+                                                    checked={activeStationsOnly}
+                                                    onCheckedChange={(v) =>
+                                                        activeStationsOnlyAtom.set(
+                                                            !!v,
+                                                        )
+                                                    }
+                                                    disabled={$isLoading}
+                                                />
+                                            </div>
+                                        </SidebarMenuItem>
+                                        <SidebarMenuItem
+                                            className={cn(
+                                                MENU_ITEM_CLASSNAME,
+                                                "text-xs text-muted-foreground leading-4 -mt-1",
+                                            )}
+                                        >
+                                            {/* One <p>, because menu items are flex rows:
+                                                bare text around the <span> became three
+                                                side-by-side columns with the tag cut to
+                                                "dis…". */}
+                                            <p>
+                                                Filters out disused / suspended
+                                                stops and lifecycle-tagged
+                                                stations (
+                                                <span className="font-mono text-[0.85em]">
+                                                    disused:railway
+                                                </span>
+                                                , etc.). Turn off to match raw
+                                                OSM (e.g. if a closed stop is
+                                                still tagged like an active
+                                                station).
+                                            </p>
+                                        </SidebarMenuItem>
+                                        <SidebarMenuItem
+                                            className={MENU_ITEM_CLASSNAME}
+                                        >
+                                            <div className="flex flex-row items-center justify-between w-full">
+                                                <Label className="font-semibold font-poppins flex items-center gap-1.5">
+                                                    Only stations with trains on{" "}
+                                                    {TRAIN_TIMES_DATE}?
+                                                    {isHidingZoneLoading && (
+                                                        <Loader2 className="h-3.5 w-3.5 animate-spin opacity-70" />
+                                                    )}
+                                                </Label>
+                                                <Checkbox
+                                                    checked={servedStationsOnly}
+                                                    onCheckedChange={(v) =>
+                                                        servedStationsDate.set(
+                                                            v
+                                                                ? TRAIN_DATA_DATE
+                                                                : null,
+                                                        )
+                                                    }
+                                                    disabled={$isLoading}
+                                                />
+                                            </div>
+                                        </SidebarMenuItem>
+                                        <SidebarMenuItem
+                                            className={cn(
+                                                MENU_ITEM_CLASSNAME,
+                                                "text-xs text-muted-foreground leading-4 -mt-1",
+                                            )}
+                                        >
+                                            Removes subway, LIRR and Metro-North
+                                            stations where no trains stop from
+                                            10am to 6pm that day, planned work
+                                            included. Other stations stay. Leave
+                                            off for games on any other day.
+                                        </SidebarMenuItem>
+                                        <SidebarMenuItem
+                                            className={MENU_ITEM_CLASSNAME}
+                                        >
+                                            <div className="flex flex-row items-center justify-between w-full">
+                                                <Label className="font-semibold font-poppins flex items-center gap-1.5">
+                                                    Exclude heritage / tourist
+                                                    railways?
+                                                    {isHidingZoneLoading && (
+                                                        <Loader2 className="h-3.5 w-3.5 animate-spin opacity-70" />
+                                                    )}
+                                                </Label>
+                                                <Checkbox
+                                                    checked={
+                                                        excludeHeritageRailways
+                                                    }
+                                                    onCheckedChange={(v) =>
+                                                        excludeHeritageRailwaysAtom.set(
+                                                            !!v,
+                                                        )
+                                                    }
+                                                    disabled={$isLoading}
+                                                />
+                                            </div>
+                                        </SidebarMenuItem>
+                                        <SidebarMenuItem
+                                            className={cn(
+                                                MENU_ITEM_CLASSNAME,
+                                                "text-xs text-muted-foreground leading-4 -mt-1",
+                                            )}
+                                        >
+                                            Drops stops on preserved / tourism /
+                                            abandoned railway lines. Leave off
+                                            for one-way scenic routes like
+                                            Durango–Silverton or Cuyahoga Valley
+                                            Scenic, where stations are still
+                                            meaningful hiding spots.
+                                        </SidebarMenuItem>
+                                        <SidebarMenuItem
+                                            className={MENU_ITEM_CLASSNAME}
+                                        >
+                                            <div className="flex flex-row items-center justify-between w-full">
+                                                <Label className="font-semibold font-poppins flex items-center gap-1.5">
+                                                    Bus hubs as hiding zones?
+                                                    {isHidingZoneLoading && (
+                                                        <Loader2 className="h-3.5 w-3.5 animate-spin opacity-70" />
+                                                    )}
+                                                </Label>
+                                                <Checkbox
+                                                    checked={$enableBusHubs}
+                                                    onCheckedChange={(v) =>
+                                                        enableBusHubsAtom.set(
+                                                            !!v,
+                                                        )
+                                                    }
+                                                    disabled={$isLoading}
+                                                />
+                                            </div>
+                                        </SidebarMenuItem>
+                                        <SidebarMenuItem
+                                            className={cn(
+                                                MENU_ITEM_CLASSNAME,
+                                                "text-xs text-muted-foreground leading-4 -mt-1",
+                                            )}
+                                        >
+                                            Adds bus stops with at least{" "}
+                                            {BUS_HUB_MIN_LINES} distinct bus
+                                            lines as hiding zones. Stops within{" "}
+                                            {BUS_HUB_CLUSTER_MILES} mi of each
+                                            other count as one complex (lines
+                                            pooled), and complexes within{" "}
+                                            {BUS_HUB_MIN_RAIL_DISTANCE_MILES} mi
+                                            of a rail station are skipped. OSM
+                                            has no frequency data — check the
+                                            line list in the zone name to verify
+                                            hourly-or-better service yourself.
+                                        </SidebarMenuItem>
+                                        <SidebarMenuItem
+                                            className={MENU_ITEM_CLASSNAME}
+                                        >
+                                            <div className="flex flex-row items-center justify-between w-full">
+                                                <Label className="font-semibold font-poppins flex items-center gap-1.5">
+                                                    Show Citi Bike docks in
+                                                    zones?
+                                                    {isHidingZoneLoading && (
+                                                        <Loader2 className="h-3.5 w-3.5 animate-spin opacity-70" />
+                                                    )}
+                                                </Label>
+                                                <Checkbox
+                                                    checked={$showCitiBike}
+                                                    onCheckedChange={(v) =>
+                                                        showCitiBikeStationsAtom.set(
+                                                            !!v,
+                                                        )
+                                                    }
+                                                    disabled={$isLoading}
+                                                />
+                                            </div>
+                                        </SidebarMenuItem>
+                                        <SidebarMenuItem
+                                            className={cn(
+                                                MENU_ITEM_CLASSNAME,
+                                                "text-xs text-muted-foreground leading-4 -mt-1",
+                                            )}
+                                        >
+                                            Overlays Citi Bike docks that fall
+                                            inside the displayed hiding zones
+                                            (NYC area only). Display-only intel
+                                            for bike strats — never changes
+                                            which zones qualify.
+                                        </SidebarMenuItem>
+                                        <SidebarMenuItem
+                                            className={MENU_ITEM_CLASSNAME}
+                                        >
+                                            <TransitSystemsButton
+                                                className="w-full"
+                                                variant="outline"
+                                            >
+                                                Manage transit systems…
+                                            </TransitSystemsButton>
+                                        </SidebarMenuItem>
+                                        <ReachabilitySection />
+                                    </ul>
+                                </details>
+                            </li>
                             {useCustomStations && (
                                 <>
                                     <SidebarMenuItem
@@ -1838,127 +1907,167 @@ export const ZoneSidebar = () => {
                                     />
                                 </div>
                             </SidebarMenuItem>
-                            {$displayHidingZones && stations.length > 0 && (
-                                <SidebarMenuItem
-                                    className="bg-popover hover:bg-accent relative flex cursor-pointer gap-2 select-none items-center rounded-sm px-2 py-2.5 text-sm outline-hidden data-[disabled=true]:pointer-events-none data-[selected='true']:bg-accent data-[selected=true]:text-accent-foreground data-[disabled=true]:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0"
-                                    onClick={() => {
-                                        setHidingZoneModeStationID("");
-                                        displayHidingZonesStyle.set(
-                                            "no-display",
-                                        );
-                                    }}
-                                    disabled={$isLoading}
-                                >
-                                    No Display
-                                </SidebarMenuItem>
-                            )}
-                            {$displayHidingZones && stations.length > 0 && (
-                                <SidebarMenuItem
-                                    className="bg-popover hover:bg-accent relative flex cursor-pointer gap-2 select-none items-center rounded-sm px-2 py-2.5 text-sm outline-hidden data-[disabled=true]:pointer-events-none data-[selected='true']:bg-accent data-[selected=true]:text-accent-foreground data-[disabled=true]:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0"
-                                    onClick={() => {
-                                        setHidingZoneModeStationID("");
-                                        displayHidingZonesStyle.set("stations");
-                                    }}
-                                    disabled={$isLoading}
-                                >
-                                    All Stations
-                                </SidebarMenuItem>
-                            )}
-                            {$displayHidingZones && stations.length > 0 && (
-                                <SidebarMenuItem
-                                    className="bg-popover hover:bg-accent relative flex cursor-pointer gap-2 select-none items-center rounded-sm px-2 py-2.5 text-sm outline-hidden data-[disabled=true]:pointer-events-none data-[selected='true']:bg-accent data-[selected=true]:text-accent-foreground data-[disabled=true]:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0"
-                                    onClick={() => {
-                                        setHidingZoneModeStationID("");
-                                        displayHidingZonesStyle.set("zones");
-                                    }}
-                                    disabled={$isLoading}
-                                >
-                                    All Zones
-                                </SidebarMenuItem>
-                            )}
-                            {$displayHidingZones && stations.length > 0 && (
-                                <SidebarMenuItem
-                                    className="bg-popover hover:bg-accent relative flex cursor-pointer gap-2 select-none items-center rounded-sm px-2 py-2.5 text-sm outline-hidden data-[disabled=true]:pointer-events-none data-[selected='true']:bg-accent data-[selected=true]:text-accent-foreground data-[disabled=true]:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0"
-                                    onClick={() => {
-                                        setHidingZoneModeStationID("");
-                                        displayHidingZonesStyle.set(
-                                            "no-overlap",
-                                        );
-                                    }}
-                                    disabled={$isLoading}
-                                >
-                                    No Overlap
-                                </SidebarMenuItem>
-                            )}
-                            {$displayHidingZones && hidingZoneModeStationID && (
-                                <SidebarMenuItem
-                                    className={cn(
-                                        MENU_ITEM_CLASSNAME,
-                                        "bg-popover hover:bg-accent",
-                                    )}
-                                    disabled={$isLoading}
-                                >
-                                    Current:{" "}
-                                    {(() => {
-                                        const selected = stations.find(
-                                            (x) =>
-                                                x.properties.properties.id ===
-                                                hidingZoneModeStationID,
-                                        );
-                                        const displayName = extractStationLabel(
-                                            selected?.properties,
-                                        );
-                                        const id = selected?.properties
-                                            .properties.id as string;
-                                        const coords = selected?.properties
-                                            .geometry.coordinates as [
-                                            number,
-                                            number,
-                                        ];
-                                        const href = id?.includes("/")
-                                            ? `https://www.openstreetmap.org/${id}`
-                                            : `https://www.openstreetmap.org/?mlat=${coords[1]}&mlon=${coords[0]}#map=17/${coords[1]}/${coords[0]}`;
-                                        return (
-                                            <a
-                                                href={href}
-                                                target="_blank"
-                                                rel="noreferrer"
-                                                className="text-blue-500"
+                            <li>
+                                <ul className="grid grid-cols-2 gap-1">
+                                    {$displayHidingZones &&
+                                        stations.length > 0 && (
+                                            <SidebarMenuItem
+                                                className={
+                                                    ZONE_ACTION_CLASSNAME
+                                                }
+                                                onClick={() => {
+                                                    setHidingZoneModeStationID(
+                                                        "",
+                                                    );
+                                                    displayHidingZonesStyle.set(
+                                                        "no-display",
+                                                    );
+                                                }}
+                                                disabled={$isLoading}
                                             >
-                                                {displayName}
-                                            </a>
-                                        );
-                                    })()}
-                                </SidebarMenuItem>
-                            )}
-                            {$displayHidingZones &&
-                                $disabledStations.length > 0 && (
-                                    <SidebarMenuItem
-                                        className="bg-popover hover:bg-accent relative flex cursor-pointer gap-2 select-none items-center rounded-sm px-2 py-2.5 text-sm outline-hidden data-[disabled=true]:pointer-events-none data-[selected='true']:bg-accent data-[selected=true]:text-accent-foreground data-[disabled=true]:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0"
-                                        onClick={() => {
-                                            disabledStations.set([]);
-                                        }}
-                                        disabled={$isLoading}
-                                    >
-                                        Clear Disabled
-                                    </SidebarMenuItem>
-                                )}
-                            {$displayHidingZones && (
-                                <SidebarMenuItem
-                                    className="bg-popover hover:bg-accent relative flex cursor-pointer gap-2 select-none items-center rounded-sm px-2 py-2.5 text-sm outline-hidden data-[disabled=true]:pointer-events-none data-[selected='true']:bg-accent data-[selected=true]:text-accent-foreground data-[disabled=true]:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0"
-                                    onClick={() => {
-                                        disabledStations.set(
-                                            stations.map(
-                                                (x) =>
-                                                    x.properties.properties.id,
-                                            ),
-                                        );
-                                    }}
-                                    disabled={$isLoading}
-                                >
-                                    Disable All
-                                </SidebarMenuItem>
-                            )}
+                                                No Display
+                                            </SidebarMenuItem>
+                                        )}
+                                    {$displayHidingZones &&
+                                        stations.length > 0 && (
+                                            <SidebarMenuItem
+                                                className={
+                                                    ZONE_ACTION_CLASSNAME
+                                                }
+                                                onClick={() => {
+                                                    setHidingZoneModeStationID(
+                                                        "",
+                                                    );
+                                                    displayHidingZonesStyle.set(
+                                                        "stations",
+                                                    );
+                                                }}
+                                                disabled={$isLoading}
+                                            >
+                                                All Stations
+                                            </SidebarMenuItem>
+                                        )}
+                                    {$displayHidingZones &&
+                                        stations.length > 0 && (
+                                            <SidebarMenuItem
+                                                className={
+                                                    ZONE_ACTION_CLASSNAME
+                                                }
+                                                onClick={() => {
+                                                    setHidingZoneModeStationID(
+                                                        "",
+                                                    );
+                                                    displayHidingZonesStyle.set(
+                                                        "zones",
+                                                    );
+                                                }}
+                                                disabled={$isLoading}
+                                            >
+                                                All Zones
+                                            </SidebarMenuItem>
+                                        )}
+                                    {$displayHidingZones &&
+                                        stations.length > 0 && (
+                                            <SidebarMenuItem
+                                                className={
+                                                    ZONE_ACTION_CLASSNAME
+                                                }
+                                                onClick={() => {
+                                                    setHidingZoneModeStationID(
+                                                        "",
+                                                    );
+                                                    displayHidingZonesStyle.set(
+                                                        "no-overlap",
+                                                    );
+                                                }}
+                                                disabled={$isLoading}
+                                            >
+                                                No Overlap
+                                            </SidebarMenuItem>
+                                        )}
+                                    {$displayHidingZones &&
+                                        hidingZoneModeStationID && (
+                                            <SidebarMenuItem
+                                                className={cn(
+                                                    MENU_ITEM_CLASSNAME,
+                                                    "col-span-2 bg-popover hover:bg-accent",
+                                                )}
+                                                disabled={$isLoading}
+                                            >
+                                                Current:{" "}
+                                                {(() => {
+                                                    const selected =
+                                                        stations.find(
+                                                            (x) =>
+                                                                x.properties
+                                                                    .properties
+                                                                    .id ===
+                                                                hidingZoneModeStationID,
+                                                        );
+                                                    const displayName =
+                                                        extractStationLabel(
+                                                            selected?.properties,
+                                                        );
+                                                    const id = selected
+                                                        ?.properties.properties
+                                                        .id as string;
+                                                    const coords = selected
+                                                        ?.properties.geometry
+                                                        .coordinates as [
+                                                        number,
+                                                        number,
+                                                    ];
+                                                    const href = id?.includes(
+                                                        "/",
+                                                    )
+                                                        ? `https://www.openstreetmap.org/${id}`
+                                                        : `https://www.openstreetmap.org/?mlat=${coords[1]}&mlon=${coords[0]}#map=17/${coords[1]}/${coords[0]}`;
+                                                    return (
+                                                        <a
+                                                            href={href}
+                                                            target="_blank"
+                                                            rel="noreferrer"
+                                                            className="text-blue-500"
+                                                        >
+                                                            {displayName}
+                                                        </a>
+                                                    );
+                                                })()}
+                                            </SidebarMenuItem>
+                                        )}
+                                    {$displayHidingZones &&
+                                        $disabledStations.length > 0 && (
+                                            <SidebarMenuItem
+                                                className={
+                                                    ZONE_ACTION_CLASSNAME
+                                                }
+                                                onClick={() => {
+                                                    disabledStations.set([]);
+                                                }}
+                                                disabled={$isLoading}
+                                            >
+                                                Clear Disabled
+                                            </SidebarMenuItem>
+                                        )}
+                                    {$displayHidingZones && (
+                                        <SidebarMenuItem
+                                            className={ZONE_ACTION_CLASSNAME}
+                                            onClick={() => {
+                                                disabledStations.set(
+                                                    stations.map(
+                                                        (x) =>
+                                                            x.properties
+                                                                .properties.id,
+                                                    ),
+                                                );
+                                            }}
+                                            disabled={$isLoading}
+                                        >
+                                            Disable All
+                                        </SidebarMenuItem>
+                                    )}
+                                </ul>
+                            </li>
                             {$displayHidingZones && (
                                 <Command
                                     key={
@@ -2094,8 +2203,9 @@ export const ZoneSidebar = () => {
                                                                     .id,
                                                             );
                                                         }}
-                                                        className="bg-slate-600 p-0.5 rounded-md"
+                                                        className="bg-slate-600 px-3 py-1.5 rounded-md text-sm"
                                                         disabled={$isLoading}
+                                                        aria-label={`View ${extractStationLabel(station.properties)}`}
                                                     >
                                                         View
                                                     </button>
