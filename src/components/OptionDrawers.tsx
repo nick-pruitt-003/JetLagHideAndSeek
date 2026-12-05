@@ -188,6 +188,14 @@ const startAtCentralStation = (region: CentralRegion) => {
     );
 };
 
+/**
+ * A full-width yes/no row: question on the left, box on the right, and the
+ * whole 44px-tall row tappable. The old 24px centred headings made the
+ * panel hard to scan on a phone.
+ */
+const SWITCH_ROW_CLASSNAME =
+    "flex w-full max-w-sm min-h-11 items-center justify-between gap-3 cursor-pointer text-base sm:text-xl font-semibold font-poppins";
+
 export const OptionDrawers = ({ className }: { className?: string }) => {
     useStore(triggerLocalRefresh);
     const $defaultCustomQuestions = useStore(defaultCustomQuestions);
@@ -547,11 +555,11 @@ export const OptionDrawers = ({ className }: { className?: string }) => {
                 <DrawerContent>
                     <div className="flex flex-col items-center gap-4 mb-4">
                         <DrawerHeader>
-                            <DrawerTitle className="text-4xl font-semibold font-poppins">
+                            <DrawerTitle className="text-2xl sm:text-4xl font-semibold font-poppins">
                                 Options
                             </DrawerTitle>
                         </DrawerHeader>
-                        <div className="overflow-y-scroll max-h-[40vh] max-md:max-h-[65vh] flex flex-col items-center gap-4 max-w-[1000px] px-12">
+                        <div className="overflow-y-scroll max-h-[40vh] max-md:max-h-[65vh] flex flex-col items-center gap-4 max-w-[1000px] w-full px-4 sm:px-12">
                             <div className="flex flex-row max-[330px]:flex-col gap-4">
                                 <Button
                                     onClick={() => {
@@ -639,7 +647,7 @@ export const OptionDrawers = ({ className }: { className?: string }) => {
                                 </Button>
                             </div>
                             <Separator className="bg-slate-300 w-[280px]" />
-                            <label className="flex flex-row items-center gap-2 cursor-pointer text-2xl font-semibold font-poppins">
+                            <label className={SWITCH_ROW_CLASSNAME}>
                                 Starting location?
                                 <Checkbox
                                     checked={!!$startingLocation}
@@ -712,7 +720,7 @@ export const OptionDrawers = ({ className }: { className?: string }) => {
                                 </Button>
                             ))}
                             <Separator className="bg-slate-300 w-[280px]" />
-                            <label className="flex flex-row items-center gap-2 cursor-pointer text-2xl font-semibold font-poppins">
+                            <label className={SWITCH_ROW_CLASSNAME}>
                                 Expert Mode?
                                 <Checkbox
                                     checked={$expertMode}
@@ -898,7 +906,7 @@ export const OptionDrawers = ({ className }: { className?: string }) => {
                                 </Button>
                             </div>
                             <Separator className="bg-slate-300 w-[280px]" />
-                            <label className="flex flex-row items-center gap-2 cursor-pointer text-2xl font-semibold font-poppins">
+                            <label className={SWITCH_ROW_CLASSNAME}>
                                 Animate map movements?
                                 <Checkbox
                                     checked={$animateMapMovements}
@@ -909,7 +917,7 @@ export const OptionDrawers = ({ className }: { className?: string }) => {
                                     }}
                                 />
                             </label>
-                            <label className="flex flex-row items-center gap-2 cursor-pointer text-2xl font-semibold font-poppins">
+                            <label className={SWITCH_ROW_CLASSNAME}>
                                 Enable planning mode?
                                 <Checkbox
                                     checked={$planningMode}
@@ -935,7 +943,7 @@ export const OptionDrawers = ({ className }: { className?: string }) => {
                                     }}
                                 />
                             </label>
-                            <label className="flex flex-row items-center gap-2 cursor-pointer text-2xl font-semibold font-poppins">
+                            <label className={SWITCH_ROW_CLASSNAME}>
                                 Auto zoom?
                                 <Checkbox
                                     checked={$autoZoom}
@@ -944,7 +952,7 @@ export const OptionDrawers = ({ className }: { className?: string }) => {
                                     }
                                 />
                             </label>
-                            <label className="flex flex-row items-center gap-2 cursor-pointer text-2xl font-semibold font-poppins">
+                            <label className={SWITCH_ROW_CLASSNAME}>
                                 Follow Me (GPS)?
                                 <Checkbox
                                     checked={$followMe}
@@ -953,7 +961,7 @@ export const OptionDrawers = ({ className }: { className?: string }) => {
                                     }
                                 />
                             </label>
-                            <label className="flex flex-row items-center gap-2 cursor-pointer text-2xl font-semibold font-poppins">
+                            <label className={SWITCH_ROW_CLASSNAME}>
                                 Default to custom questions?
                                 <Checkbox
                                     checked={$defaultCustomQuestions}
@@ -964,7 +972,7 @@ export const OptionDrawers = ({ className }: { className?: string }) => {
                                     }
                                 />
                             </label>
-                            <label className="flex flex-row items-center gap-2 cursor-pointer text-2xl font-semibold font-poppins">
+                            <label className={SWITCH_ROW_CLASSNAME}>
                                 Hider mode?
                                 <Checkbox
                                     checked={!!$hiderMode}
