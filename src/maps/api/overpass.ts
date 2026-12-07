@@ -944,6 +944,110 @@ function explodePolyFeature(feature: PolyFeature): PolyFeature[] {
     );
 }
 
+type OverpassElementLike = {
+    type?: string;
+    id?: number;
+    tags?: Record<string, string>;
+    members?: { type?: string; ref?: number }[];
+};
+
+function isNonSeparatingWaterway(tags: Record<string, string>): boolean {
+    const waterway = tags.waterway;
+    if (!waterway || waterway === "riverbank") return false;
+    if (tags.tunnel && tags.tunnel !== "no") return true;
+    const layer = Number(tags.layer);
+    if (Number.isFinite(layer) && layer < 0) return true;
+    return waterway === "stream";
+}
+
+/**
+ * Keep only the water that actually separates landmasses.
+ *
+ * Drops two kinds of OSM waterway that cut land apart without being a barrier
+ * anyone has to cross by bridge:
+ * - anything underground (`tunnel=*`, or a negative `layer`): culverts, piped
+ *   creeks, and the Gowanus Canal Flushing Tunnel, which used to cut Brooklyn
+ *   Heights, Carroll Gardens and Red Hook off from the rest of Long Island;
+ * - streams, which people walk across.
+ *
+ * Waterway route relations (`type=waterway`) don't carry their members'
+ * `tunnel`/`layer` tags, so a dropped way is also removed from every relation
+ * it belongs to. Other members stay: many (e.g. much of the Harlem River) only
+ * arrive through the relation, so dropping whole relations would lose them.
+ */
+export function landmassSeparatorElements<T extends OverpassElementLike>(
+    elements: T[],
+): T[] {
+    const droppedWays = new Set<number>();
+    for (const el of elements) {
+        if (el.type === "way" && el.tags && isNonSeparatingWaterway(el.tags)) {
+            if (el.id !== undefined) droppedWays.add(el.id);
+        }
+    }
+    const kept: T[] = [];
+    for (const el of elements) {
+        const tags = el.tags;
+        if (!tags) {
+            kept.push(el); // untagged nodes/members needed for geometry
+            continue;
+        }
+        if (isNonSeparatingWaterway(tags)) continue;
+        if (
+            el.type === "relation" &&
+            tags.type === "waterway" &&
+            el.members &&
+            droppedWays.size > 0
+        ) {
+            const members = el.members.filter(
+                (m) =>
+                    !(
+                        m.type === "way" &&
+                        m.ref !== undefined &&
+                        droppedWays.has(m.ref)
+                    ),
+            );
+            if (members.length === 0) continue;
+            kept.push({ ...el, members });
+            continue;
+        }
+        kept.push(el);
+    }
+    return kept;
+}
+
+/**
+ * The landmass piece the seeker is on: the one containing their pin, or else
+ * the nearest one. A pin can sit outside every piece when it's in a pond, on a
+ * pier, or within the narrow strip cut along a river, and falling back to the
+ * largest piece there would hand a Manhattan seeker the Brooklyn/Queens piece.
+ */
+export function pickLandmassForPoint(
+    parts: PolyFeature[],
+    latitude: number,
+    longitude: number,
+): PolyFeature | null {
+    if (parts.length === 0) return null;
+    const pt = turf.point([longitude, latitude]);
+    const containing = parts.filter((p) => turf.booleanPointInPolygon(pt, p));
+    if (containing.length > 0) {
+        return [...containing].sort(
+            (a, b) => turf.area(b as any) - turf.area(a as any),
+        )[0]!;
+    }
+    let best: PolyFeature | null = null;
+    let bestDist = Infinity;
+    for (const part of parts) {
+        const d = Math.abs(
+            turf.pointToPolygonDistance(pt, part as any, { units: "meters" }),
+        );
+        if (d < bestDist) {
+            bestDist = d;
+            best = part;
+        }
+    }
+    return best;
+}
+
 export function deriveLandmassComponents(
     territory: PolyFeature,
     waterPolys: PolyFeature[],
@@ -1154,7 +1258,10 @@ out geom;
                 "Finding separating waterways...",
                 CacheType.ZONE_CACHE,
             );
-            const waterGeo = osmtogeojson(waterData) as FeatureCollection;
+            const waterGeo = osmtogeojson({
+                ...waterData,
+                elements: landmassSeparatorElements(waterData.elements ?? []),
+            }) as FeatureCollection;
             const waterPolys = polygonFeaturesOnly(waterGeo);
             const waterLines = waterLineFeaturesOnly(waterGeo);
             if (waterPolys.length > 0 || waterLines.length > 0) {
@@ -1163,7 +1270,7 @@ out geom;
                     waterPolys,
                     waterLines,
                 );
-                const picked = chooseContainingOrLargestPolygon(
+                const picked = pickLandmassForPoint(
                     landParts,
                     latitude,
                     longitude,
