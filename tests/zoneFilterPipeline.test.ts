@@ -1282,3 +1282,59 @@ describe("filterCirclesByReachability", () => {
         expect(classifications.get("node/1")).toBe("reachable");
     });
 });
+
+describe("nearest-facility matching (cinema and friends)", () => {
+    // Two cinemas 2 miles apart along 40.7°N; the cells meet 1 mile east of
+    // the west one. Half-mile hiding zones, seeker beside the west cinema.
+    const mile = 1 / (69.17 * Math.cos((40.7 * Math.PI) / 180));
+    const west = turf.point([-74.0, 40.7], { name: "West Cinema" });
+    const east = turf.point([-74.0 + 2 * mile, 40.7], { name: "East Cinema" });
+    const data = {
+        type: "cinema-full" as const,
+        lat: 40.7,
+        lng: -74.0 + 0.05 * mile,
+        same: true,
+        drag: false,
+        color: "black",
+        collapsed: false,
+    };
+    const zoneKey = "fixture-cinema-zone";
+    const cache = new Map([
+        [
+            matchingFacilityCacheKey(data as any, zoneKey),
+            turf.featureCollection([west, east]),
+        ],
+    ]);
+    const circles = buildCirclesFromPlaces(
+        [
+            mkPlace("home", -74.0 + 0.2 * mile, 40.7, "Home"),
+            // Its own point is nearer the east cinema, but its zone reaches
+            // back to 0.7 mi, inside the west cinema's cell.
+            mkPlace("straddle", -74.0 + 1.2 * mile, 40.7, "Straddle"),
+            mkPlace("far", -74.0 + 1.8 * mile, 40.7, "Far"),
+        ],
+        { radius: 0.5, units: "miles" },
+    );
+    const run = (same: boolean) =>
+        applyQuestionFilters({
+            circles,
+            questions: [
+                { id: "matching", key: 1, data: { ...data, same } },
+            ] as unknown as Question[],
+            measuringPoiCache: new Map(),
+            matchingFacilityCache: cache,
+            matchingZoneKey: zoneKey,
+            hidingRadius: 0.5,
+            useCustomStations: false,
+            includeDefaultStations: true,
+            planningModeEnabled: false,
+        }).then((out) => out.map((c) => c.properties.properties.id).sort());
+
+    it("keeps a station whose hiding zone reaches into the seeker's cinema cell", async () => {
+        expect(await run(true)).toEqual(["home", "straddle"]);
+    });
+
+    it("keeps a straddling station for Different too", async () => {
+        expect(await run(false)).toEqual(["far", "straddle"]);
+    });
+});

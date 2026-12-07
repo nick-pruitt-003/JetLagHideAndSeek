@@ -708,12 +708,13 @@ async function defaultResolveMatchingAdminRegion(
  * airport matching entirely and every station stays visible.
  */
 /**
- * Zone-style matching (admin polygon, zip, custom zone, …): use the full
- * hiding disk, not just the station center. A disk that straddles a border
+ * Zone-style matching (admin polygon, zip, custom zone, nearest-facility
+ * cell, …): use the full hiding disk, not just the station center. The
+ * hider can be anywhere in their zone, so a disk that straddles a border
  * can satisfy "Same" via partial overlap and "Different" if any part leaves
  * the seeker's region; center-only tests drop those incorrectly.
  */
-function stationCircleMatchesResolvedRegion(
+export function stationCircleMatchesResolvedRegion(
     circle: StationCircle,
     region: Feature<Polygon | MultiPolygon>,
     wantSame: boolean,
@@ -972,25 +973,19 @@ export async function applyQuestionFilters({
                 continue;
             }
 
-            const next = current.filter((circle) => {
-                const seekerRegion = seekerCell as Feature<
-                    Polygon | MultiPolygon
-                >;
-                const stationPoint = turf.point(
-                    turf.getCoord(circle.properties as Feature<Point>),
-                );
-                const inSeekerRegion = turf.booleanPointInPolygon(
-                    stationPoint,
+            // Nearest-facility questions (cinema, museum, …) answer for the
+            // hider's position, which can be anywhere in the hiding zone. A
+            // station whose own point is in another facility's cell can
+            // still have part of its zone in the seeker's cell, so test the
+            // whole disk, the same way the admin-zone questions do.
+            const seekerRegion = seekerCell as Feature<Polygon | MultiPolygon>;
+            current = current.filter((circle) =>
+                stationCircleMatchesResolvedRegion(
+                    circle,
                     seekerRegion,
-                );
-
-                if (wantSame) {
-                    return inSeekerRegion;
-                }
-
-                return !inSeekerRegion;
-            });
-            current = next;
+                    wantSame,
+                ),
+            );
         }
 
         if (
