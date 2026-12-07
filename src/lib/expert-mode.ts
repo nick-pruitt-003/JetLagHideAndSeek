@@ -98,6 +98,8 @@ export const EXPERT_MATCHING_TYPES = new Set<string>([
     // Administrative divisions
     "zone",
     "same-admin-zone",
+    // House rule, not in the rule book: NYC games ask it (2026-12-05).
+    "same-community-district",
     "major-city",
     // Other divisions
     "same-latitude",

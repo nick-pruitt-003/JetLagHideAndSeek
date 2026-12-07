@@ -485,6 +485,15 @@ export const MatchingQuestionComponent = ({
                 </SidebarMenuItem>
             );
             break;
+        case "same-community-district":
+            questionSpecific = (
+                <span className="px-2 text-center text-orange-500">
+                    New York City only. Uses City Planning&apos;s 59 community
+                    districts. Big parks and airports (Central Park, JFK…)
+                    belong to none, so each counts as its own zone.
+                </span>
+            );
+            break;
         case "same-district":
             questionSpecific = (
                 <span className="px-2 text-center text-orange-500">

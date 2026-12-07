@@ -29,6 +29,7 @@ import {
     overpassAirportIataFilter,
     trainLineNodeFinder,
 } from "@/maps/api";
+import { findCommunityDistrictAtPoint } from "@/maps/api/community-districts";
 import osmtogeojson from "@/maps/api/osm-to-geojson";
 import { modifyMapData, safeUnion } from "@/maps/geo-utils";
 import { geoSpatialVoronoi } from "@/maps/geo-utils";
@@ -119,6 +120,7 @@ export const findMatchingPlaces = async (question: MatchingQuestion) => {
         case "same-landmass":
         case "same-zip":
         case "same-district":
+        case "same-community-district":
         case "same-latitude":
         case "same-longitude":
             return [];
@@ -223,6 +225,19 @@ export const determineMatchingBoundary = memoize(
                 if (!boundary) {
                     toast.warning(
                         "Could not find a political district for this location.",
+                    );
+                    return false;
+                }
+                break;
+            }
+            case "same-community-district": {
+                boundary = await findCommunityDistrictAtPoint(
+                    question.lat,
+                    question.lng,
+                );
+                if (!boundary) {
+                    toast.warning(
+                        "The seeker pin isn't in a New York City community district.",
                     );
                     return false;
                 }

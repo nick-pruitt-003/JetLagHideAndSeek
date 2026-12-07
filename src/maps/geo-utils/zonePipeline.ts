@@ -1006,6 +1006,7 @@ export async function applyQuestionFilters({
                 question.data.type === "same-landmass" ||
                 question.data.type === "same-zip" ||
                 question.data.type === "same-district" ||
+                question.data.type === "same-community-district" ||
                 question.data.type === "custom-zone")
         ) {
             if (current.length === 0) break;
