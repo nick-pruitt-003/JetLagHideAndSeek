@@ -374,8 +374,11 @@ export const OptionDrawers = ({ className }: { className?: string }) => {
                 trainDate === TRAIN_DATA_DATE ? trainDate : null,
             );
             if (trainDate && trainDate !== TRAIN_DATA_DATE) {
+                // YYYYMMDD strings compare in date order.
                 toast.warning(
-                    "This game hides stations with no trains on its day, but your app has a different day's train data. Reload the app, then open the game again.",
+                    trainDate < TRAIN_DATA_DATE
+                        ? `This game hid stations with no trains on an earlier day. That's off now; turn it on in Hiding Zones to use ${TRAIN_TIMES_DATE} instead.`
+                        : "This game hides stations with no trains on its day, but your app has older train data. Reload the app, then open the game again.",
                     { toastId: "train-date-mismatch", autoClose: 12000 },
                 );
             }

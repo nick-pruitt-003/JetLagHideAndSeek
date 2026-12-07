@@ -163,13 +163,15 @@ describe("stationsByCentrality", () => {
 });
 
 describe("hasTrainsThatDay", () => {
-    // Saturday, December 5, 2026: no L past Broadway Junction.
+    // A normal Saturday: no weekend LIRR at Long Island City or Hunterspoint
+    // Av, while the 7 still stops at Vernon Blvd and Hunters Point Av next door.
     it("drops closed stations and keeps open ones next to them", () => {
         const served = (lng: number, lat: number) =>
             hasTrainsThatDay(station("x", lng, lat));
-        expect(served(-73.90185, 40.646654)).toBe(false); // Canarsie
-        expect(served(-73.900571, 40.664038)).toBe(false); // Livonia Av (L)
-        expect(served(-73.902447, 40.663515)).toBe(true); // Junius St (3)
+        expect(served(-73.95764, 40.74134)).toBe(false); // Long Island City (LIRR)
+        expect(served(-73.94679, 40.74239)).toBe(false); // Hunterspoint Av (LIRR)
+        expect(served(-73.94892, 40.74222)).toBe(true); // Hunters Point Av (7)
+        expect(served(-73.95358, 40.74263)).toBe(true); // Vernon Blvd (7)
         expect(served(-73.98957, 40.73467)).toBe(true); // Union Sq
     });
 

@@ -6,17 +6,23 @@ import type { StationPlace } from "@/maps/api";
 /** The day the train data is for, as YYYYMMDD. */
 export const TRAIN_DATA_DATE: string = trains.date;
 
-/** The same day, e.g. "Sat, Dec 5, 2026" (10am-6pm). */
-export const TRAIN_TIMES_DATE = new Date(
-    Number(trains.date.slice(0, 4)),
-    Number(trains.date.slice(4, 6)) - 1,
-    Number(trains.date.slice(6)),
-).toLocaleDateString("en-US", {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-});
+/**
+ * What the app calls that day: the data's own label when it stands for any
+ * day like it (e.g. "a normal Saturday"), else the date, e.g. "Sat, Dec 5,
+ * 2026". Train times are for 10am-6pm.
+ */
+export const TRAIN_TIMES_DATE: string =
+    (trains as { label?: string }).label ??
+    new Date(
+        Number(trains.date.slice(0, 4)),
+        Number(trains.date.slice(4, 6)) - 1,
+        Number(trains.date.slice(6)),
+    ).toLocaleDateString("en-US", {
+        weekday: "short",
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+    });
 
 /** A place this close to a train station in the data is that station. */
 export const AT_STATION_MILES = 0.15;

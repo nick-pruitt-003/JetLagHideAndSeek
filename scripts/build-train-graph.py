@@ -6,6 +6,11 @@ area, by train time and by track distance.
 Usage: python3 scripts/build-train-graph.py \\
            gtfs_supplemented.zip gtfslirr.zip gtfsmnr.zip 20261205 C
 
+For no particular game day, use the normal timetable and a Saturday with
+typical railroad service, and name it with --label:
+       python3 scripts/build-train-graph.py --label "a normal Saturday" \\
+           gtfs_subway.zip gtfslirr.zip gtfsmnr.zip 20270116
+
 The MTA's gtfs_supplemented.zip is the subway timetable with the next week's
 planned work; gtfs_subway.zip is the normal one. Any line names after the date
 are left out, for suspensions the timetable misses (check mta.info/alerts).
@@ -155,7 +160,13 @@ def track_miles(rows, trips, calls, where, min_trains):
     return found
 
 
-subway, lirr, mnr, date, *suspended = sys.argv[1:]
+args = sys.argv[1:]
+label = None
+if "--label" in args:
+    at = args.index("--label")
+    label = args[at + 1]
+    args = args[:at] + args[at + 2 :]
+subway, lirr, mnr, date, *suspended = args
 
 # --- Subway: one platform per line and direction, linked stop to stop ---
 names, rows = reader(subway)
@@ -297,6 +308,8 @@ print("stations cut off from the track network:", len(stations) - len(reached))
 
 graph = {
     "date": date,
+    # What the app calls the day, when it stands for any day like it.
+    **({"label": label} if label else {}),
     "stations": stations,
     # Every station by whether trains stop there that day, 10am-6pm.
     "open": [stations[i] for i in sorted(open_stations)] + rail_open,
