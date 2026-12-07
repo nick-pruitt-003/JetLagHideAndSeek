@@ -3,6 +3,7 @@ import {
     ClipboardCopyIcon,
     ClipboardPasteIcon,
     EditIcon,
+    EllipsisIcon,
     LocateIcon,
     MapPinIcon,
 } from "lucide-react";
@@ -25,10 +26,14 @@ import {
     DialogFooter,
     DialogHeader,
     DialogTitle,
-    DialogTrigger,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+    Popover,
+    PopoverContent,
+    PopoverTrigger,
+} from "@/components/ui/popover";
 import { SidebarMenuItem } from "@/components/ui/sidebar-l";
 import { useDebounce } from "@/hooks/useDebounce";
 import { isLoading, mapPickMode } from "@/lib/context";
@@ -260,159 +265,126 @@ export const LatitudeLongitude = ({
     inlineEdit?: boolean;
 }) => {
     const $isLoading = useStore(isLoading);
+    const [editing, setEditing] = useState(false);
+    const [moreOpen, setMoreOpen] = useState(false);
 
     const color = colorName ? ICON_COLORS[colorName] : "transparent";
+    const coords = `${Math.abs(latitude).toFixed(5)}° ${latitude > 0 ? "N" : "S"}, ${Math.abs(longitude).toFixed(5)}° ${longitude > 0 ? "E" : "W"}`;
 
-    return (
-        <>
-            <SidebarMenuItem
-                style={{
-                    backgroundColor: color,
-                }}
-                className={cn(
-                    "p-2 rounded-md space-y-1 mt-2",
-                    $isLoading && "brightness-50",
-                )}
-            >
-                {!inlineEdit && (
-                    <div
-                        className={cn(
-                            "flex justify-between items-center",
-                            $isLoading && "opacity-50",
-                        )}
-                        style={{
-                            color:
-                                colorName &&
-                                ICON_COLOR_USE_DARK_TEXT.has(colorName)
-                                    ? "black"
-                                    : undefined,
-                        }}
-                    >
-                        <div className="text-2xl font-semibold font-poppins">
-                            {label}
-                        </div>
-                        <div className="tabular-nums text-right text-sm font-oxygen">
-                            <div>
-                                {Math.abs(latitude).toFixed(5)}
-                                {"° "}
-                                {latitude > 0 ? "N" : "S"}
-                            </div>
-                            <div>
-                                {Math.abs(longitude).toFixed(5)}
-                                {"° "}
-                                {longitude > 0 ? "E" : "W"}
-                            </div>
-                        </div>
-                    </div>
-                )}
+    const pickOnMap = () =>
+        mapPickMode.set((lat, lng) => {
+            onChange(lat, lng);
+        });
 
-                <div
+    const useMyLocation = () => {
+        if (!navigator || !navigator.geolocation)
+            return alert("Geolocation not supported");
+
+        isLoading.set(true);
+
+        toast.promise(
+            new Promise<GeolocationPosition>((resolve, reject) => {
+                navigator.geolocation.getCurrentPosition(resolve, reject, {
+                    maximumAge: 0,
+                    enableHighAccuracy: true,
+                });
+            })
+                .then((position) => {
+                    onChange(
+                        position.coords.latitude,
+                        position.coords.longitude,
+                    );
+                })
+                .finally(() => {
+                    isLoading.set(false);
+                }),
+            {
+                pending: "Fetching location",
+                success: "Location fetched",
+                error: "Could not fetch location",
+            },
+            { autoClose: 500 },
+        );
+    };
+
+    const pasteCoordinates = () => {
+        if (!navigator || !navigator.clipboard) {
+            toast.error("Clipboard API not supported in your browser");
+            return;
+        }
+
+        isLoading.set(true);
+
+        toast.promise(
+            navigator.clipboard
+                .readText()
+                .then((text) => {
+                    const parsed = parseCoordinatesFromText(text);
+                    if (parsed.lat !== null && parsed.lng !== null) {
+                        onChange(parsed.lat, parsed.lng);
+                        return;
+                    }
+                    throw new Error(
+                        "Could not find coordinates in clipboard content",
+                    );
+                })
+                .finally(() => {
+                    isLoading.set(false);
+                }),
+            {
+                pending: "Reading from clipboard",
+                success: "Coordinates set from clipboard",
+                error: "No valid coordinates found in clipboard",
+            },
+            { autoClose: 1000 },
+        );
+    };
+
+    const copyCoordinates = () => {
+        if (!navigator || !navigator.clipboard) {
+            toast.error("Clipboard API not supported in your browser");
+            return;
+        }
+
+        toast.promise(
+            navigator.clipboard.writeText(
+                `${Math.abs(latitude)}°${latitude > 0 ? "N" : "S"}, ${Math.abs(
+                    longitude,
+                )}°${longitude > 0 ? "E" : "W"}`,
+            ),
+            {
+                pending: "Writing to clipboard...",
+                success: "Coordinates copied!",
+                error: "An error occurred while copying",
+            },
+            { autoClose: 1000 },
+        );
+    };
+
+    const darkText = !!colorName && ICON_COLOR_USE_DARK_TEXT.has(colorName);
+
+    if (inlineEdit) {
+        return (
+            <>
+                <SidebarMenuItem
+                    style={{ backgroundColor: color }}
                     className={cn(
-                        !inlineEdit &&
-                            "flex justify-center gap-2 *:max-w-12 *:w-[20%]",
+                        "p-2 rounded-md space-y-1 mt-2",
+                        $isLoading && "brightness-50",
                     )}
                 >
-                    {inlineEdit ? (
-                        <div className="flex flex-col gap-2 w-full mb-2">
-                            <LatLngEditForm
-                                latitude={latitude}
-                                longitude={longitude}
-                                onChange={onChange}
-                                disabled={disabled}
-                            />
-                        </div>
-                    ) : (
-                        <>
-                            <Button
-                                variant="outline"
-                                title="Pick location on map"
-                                aria-label="Pick location on map"
-                                disabled={disabled}
-                                onClick={() => {
-                                    mapPickMode.set((lat, lng) => {
-                                        onChange(lat, lng);
-                                    });
-                                }}
-                            >
-                                <MapPinIcon aria-hidden="true" />
-                            </Button>
-                            <Dialog>
-                                <DialogTrigger asChild>
-                                    <Button
-                                        disabled={disabled}
-                                        variant="outline"
-                                        title="Edit coordinates"
-                                        aria-label="Edit coordinates"
-                                    >
-                                        <EditIcon aria-hidden="true" />
-                                    </Button>
-                                </DialogTrigger>
-                                <DialogContent>
-                                    <DialogHeader>
-                                        <DialogTitle className="text-2xl">
-                                            Update {label}
-                                        </DialogTitle>
-                                    </DialogHeader>
-                                    <LatLngEditForm
-                                        latitude={latitude}
-                                        longitude={longitude}
-                                        onChange={onChange}
-                                        disabled={disabled}
-                                    />
-                                    <DialogFooter>
-                                        <DialogClose asChild>
-                                            <Button>Done</Button>
-                                        </DialogClose>
-                                    </DialogFooter>
-                                </DialogContent>
-                            </Dialog>
-                        </>
-                    )}
-                    <div
-                        className={
-                            inlineEdit
-                                ? "flex justify-center gap-2"
-                                : "contents"
-                        }
-                    >
+                    <div className="flex flex-col gap-2 w-full mb-2">
+                        <LatLngEditForm
+                            latitude={latitude}
+                            longitude={longitude}
+                            onChange={onChange}
+                            disabled={disabled}
+                        />
+                    </div>
+                    <div className="flex justify-center gap-2">
                         <Button
                             variant="outline"
-                            onClick={() => {
-                                if (!navigator || !navigator.geolocation)
-                                    return alert("Geolocation not supported");
-
-                                isLoading.set(true);
-
-                                toast.promise(
-                                    new Promise<GeolocationPosition>(
-                                        (resolve, reject) => {
-                                            navigator.geolocation.getCurrentPosition(
-                                                resolve,
-                                                reject,
-                                                {
-                                                    maximumAge: 0,
-                                                    enableHighAccuracy: true,
-                                                },
-                                            );
-                                        },
-                                    )
-                                        .then((position) => {
-                                            onChange(
-                                                position.coords.latitude,
-                                                position.coords.longitude,
-                                            );
-                                        })
-                                        .finally(() => {
-                                            isLoading.set(false);
-                                        }),
-                                    {
-                                        pending: "Fetching location",
-                                        success: "Location fetched",
-                                        error: "Could not fetch location",
-                                    },
-                                    { autoClose: 500 },
-                                );
-                            }}
+                            onClick={useMyLocation}
                             disabled={disabled}
                             title="Set to current location"
                             aria-label="Set to current location"
@@ -421,48 +393,7 @@ export const LatitudeLongitude = ({
                         </Button>
                         <Button
                             variant="outline"
-                            onClick={() => {
-                                if (!navigator || !navigator.clipboard) {
-                                    toast.error(
-                                        "Clipboard API not supported in your browser",
-                                    );
-                                    return;
-                                }
-
-                                isLoading.set(true);
-
-                                toast.promise(
-                                    navigator.clipboard
-                                        .readText()
-                                        .then((text) => {
-                                            const coords =
-                                                parseCoordinatesFromText(text);
-                                            if (
-                                                coords.lat !== null &&
-                                                coords.lng !== null
-                                            ) {
-                                                onChange(
-                                                    coords.lat,
-                                                    coords.lng,
-                                                );
-                                                return;
-                                            }
-                                            throw new Error(
-                                                "Could not find coordinates in clipboard content",
-                                            );
-                                        })
-                                        .finally(() => {
-                                            isLoading.set(false);
-                                        }),
-                                    {
-                                        pending: "Reading from clipboard",
-                                        success:
-                                            "Coordinates set from clipboard",
-                                        error: "No valid coordinates found in clipboard",
-                                    },
-                                    { autoClose: 1000 },
-                                );
-                            }}
+                            onClick={pasteCoordinates}
                             disabled={disabled}
                             title="Paste coordinates from clipboard"
                             aria-label="Paste coordinates from clipboard"
@@ -471,36 +402,149 @@ export const LatitudeLongitude = ({
                         </Button>
                         <Button
                             variant="outline"
-                            onClick={() => {
-                                if (!navigator || !navigator.clipboard) {
-                                    toast.error(
-                                        "Clipboard API not supported in your browser",
-                                    );
-                                    return;
-                                }
-
-                                toast.promise(
-                                    navigator.clipboard.writeText(
-                                        `${Math.abs(latitude)}°${latitude > 0 ? "N" : "S"}, ${Math.abs(
-                                            longitude,
-                                        )}°${longitude > 0 ? "E" : "W"}`,
-                                    ),
-                                    {
-                                        pending: "Writing to clipboard...",
-                                        success: "Coordinates copied!",
-                                        error: "An error occurred while copying",
-                                    },
-                                    { autoClose: 1000 },
-                                );
-                            }}
+                            onClick={copyCoordinates}
                             title="Copy coordinates to clipboard"
                             aria-label="Copy coordinates to clipboard"
                         >
                             <ClipboardCopyIcon aria-hidden="true" />
                         </Button>
                     </div>
+                </SidebarMenuItem>
+                {children}
+            </>
+        );
+    }
+
+    // One header line and three buttons: the two moves people make during a
+    // game get words, everything else sits behind "More". On a phone this
+    // halves the height of every pin compared with five bare icons.
+    return (
+        <>
+            <SidebarMenuItem
+                style={{ backgroundColor: color }}
+                className={cn(
+                    "p-2 rounded-md mt-2 flex flex-col gap-2",
+                    $isLoading && "brightness-50",
+                )}
+            >
+                <div
+                    className={cn(
+                        "flex flex-wrap justify-between items-baseline gap-x-3",
+                        $isLoading && "opacity-50",
+                    )}
+                    style={{ color: darkText ? "black" : undefined }}
+                >
+                    <div className="text-lg font-semibold font-poppins leading-tight">
+                        {label}
+                    </div>
+                    <div className="tabular-nums text-xs font-oxygen">
+                        {coords}
+                    </div>
+                </div>
+                {/* Words only when there's room: the desktop sidebar is too
+                    narrow for both labels plus More, so it shows icons. */}
+                <div className="@container">
+                    <div className="flex gap-2">
+                        <Button
+                            variant="outline"
+                            className="flex-1 min-w-0 px-2"
+                            title="Pick location on map"
+                            aria-label="Pick on map"
+                            disabled={disabled}
+                            onClick={pickOnMap}
+                        >
+                            <MapPinIcon aria-hidden="true" />
+                            <span className="hidden @[19rem]:inline">
+                                Pick on map
+                            </span>
+                        </Button>
+                        <Button
+                            variant="outline"
+                            className="flex-1 min-w-0 px-2"
+                            title="Set to current location"
+                            aria-label="My location"
+                            disabled={disabled}
+                            onClick={useMyLocation}
+                        >
+                            <LocateIcon aria-hidden="true" />
+                            <span className="hidden @[19rem]:inline">
+                                My location
+                            </span>
+                        </Button>
+                        <Popover open={moreOpen} onOpenChange={setMoreOpen}>
+                            <PopoverTrigger asChild>
+                                <Button
+                                    variant="outline"
+                                    className="shrink-0 px-3"
+                                    title={`More for ${label}`}
+                                    aria-label={`More for ${label}`}
+                                >
+                                    <EllipsisIcon aria-hidden="true" />
+                                </Button>
+                            </PopoverTrigger>
+                            <PopoverContent
+                                align="end"
+                                className="w-56 p-1 flex flex-col"
+                            >
+                                {[
+                                    {
+                                        icon: EditIcon,
+                                        text: "Edit coordinates",
+                                        run: () => setEditing(true),
+                                        off: disabled,
+                                    },
+                                    {
+                                        icon: ClipboardPasteIcon,
+                                        text: "Paste coordinates",
+                                        run: pasteCoordinates,
+                                        off: disabled,
+                                    },
+                                    {
+                                        icon: ClipboardCopyIcon,
+                                        text: "Copy coordinates",
+                                        run: copyCoordinates,
+                                        off: false,
+                                    },
+                                ].map(({ icon: Icon, text, run, off }) => (
+                                    <Button
+                                        key={text}
+                                        variant="ghost"
+                                        className="justify-start h-11"
+                                        disabled={off}
+                                        onClick={() => {
+                                            setMoreOpen(false);
+                                            run();
+                                        }}
+                                    >
+                                        <Icon aria-hidden="true" />
+                                        {text}
+                                    </Button>
+                                ))}
+                            </PopoverContent>
+                        </Popover>
+                    </div>
                 </div>
             </SidebarMenuItem>
+            <Dialog open={editing} onOpenChange={setEditing}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle className="text-2xl">
+                            Update {label}
+                        </DialogTitle>
+                    </DialogHeader>
+                    <LatLngEditForm
+                        latitude={latitude}
+                        longitude={longitude}
+                        onChange={onChange}
+                        disabled={disabled}
+                    />
+                    <DialogFooter>
+                        <DialogClose asChild>
+                            <Button>Done</Button>
+                        </DialogClose>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
             {children}
         </>
     );
