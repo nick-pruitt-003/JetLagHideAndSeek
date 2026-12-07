@@ -98,7 +98,8 @@ export const EXPERT_MATCHING_TYPES = new Set<string>([
     // Administrative divisions
     "zone",
     "same-admin-zone",
-    // House rule, not in the rule book: NYC games ask it (2026-12-05).
+    // 2nd administrative division in an NYC game [p.36]: "where your 1st
+    // administrative division was boroughs, this would be community districts."
     "same-community-district",
     "major-city",
     // Other divisions

@@ -29,9 +29,11 @@ let loaded: Promise<
 > | null = null;
 
 /**
- * NYC's 59 community districts plus 12 joint interest areas, from NYC Open
- * Data "Community Districts" (5crt-au7u, City Planning), simplified to about
- * 10 metres. Loaded on first use, so the 250 KB stays out of the main bundle.
+ * NYC's 59 community districts plus 12 joint interest areas: the 2nd
+ * administrative division of an NYC game in the Expert rule book [p.36].
+ * From NYC Open Data "Community Districts" (5crt-au7u, City Planning),
+ * simplified to about 10 metres. Loaded on first use, so the 250 KB stays
+ * out of the main bundle.
  */
 export const communityDistricts = () =>
     (loaded ??= import("@/data/nyc-community-districts.json").then(

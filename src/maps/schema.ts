@@ -301,7 +301,7 @@ const ordinaryMatchingQuestionSchema = baseMatchingQuestionSchema.extend({
                 .describe("Same Political District Question"),
             z
                 .literal("same-community-district")
-                .describe("Same NYC Community District Question"),
+                .describe("Same NYC Community District (2nd Admin Division)"),
             z
                 .literal("airport")
                 .describe("Commercial Airport In Zone Question"),
