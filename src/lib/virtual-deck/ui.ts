@@ -188,7 +188,11 @@ function run(deck: Deck) {
               : `<span>${esc(forSize(d.text, s.size))}</span>`;
         return `<button type="button" class="card ${d.kind}" data-act="${act}" data-card="${esc(card)}"${
             pressed === undefined ? "" : ` aria-pressed="${pressed}"`
-        }><b>${esc(d.name)}</b>${big}</button>`;
+        }><b>${esc(d.name)}</b>${big}${
+            d.cost
+                ? `<i class="cost">Cost: ${esc(forSize(d.cost, s.size))}</i>`
+                : ""
+        }</button>`;
     };
 
     const activeRow = (s: DeckState, a: Active) => {
