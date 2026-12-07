@@ -702,12 +702,6 @@ async function defaultResolveMatchingAdminRegion(
 }
 
 /**
- * Voronoi cell that owns the seeker pin. Prefer point-in-polygon; if the
- * seeker falls through (projection gaps, boundaries, numeric issues), use
- * the cell for the {@link turf.nearestPoint} airport — otherwise we skip
- * airport matching entirely and every station stays visible.
- */
-/**
  * Zone-style matching (admin polygon, zip, custom zone, nearest-facility
  * cell, …): use the full hiding disk, not just the station center. The
  * hider can be anywhere in their zone, so a disk that straddles a border
@@ -726,6 +720,12 @@ export function stationCircleMatchesResolvedRegion(
     return !turf.booleanWithin(disk, region);
 }
 
+/**
+ * Voronoi cell that owns the seeker pin. Prefer point-in-polygon; if the
+ * seeker falls through (projection gaps, boundaries, numeric issues), use
+ * the cell for the {@link turf.nearestPoint} airport — otherwise we skip
+ * airport matching entirely and every station stays visible.
+ */
 function voronoiCellForSeeker(
     seekerPoint: Feature<Point>,
     voronoiFc: FeatureCollection<Polygon | MultiPolygon>,
@@ -943,8 +943,18 @@ export async function applyQuestionFilters({
                         stationLabel,
                         (nearestCounts.get(stationLabel) ?? 0) + 1,
                     );
+                    // The station's own point decides first, using the same
+                    // tie-break as the seeker. The hider can be anywhere in
+                    // the zone, though, so a zone that crosses into (or out
+                    // of) the seeker's airport cell also keeps the station,
+                    // as for the other nearest-facility questions.
                     const sameRegion = stationKey === seekerKey;
-                    return wantSame ? sameRegion : !sameRegion;
+                    if (sameRegion === wantSame) return true;
+                    return stationCircleMatchesResolvedRegion(
+                        circle,
+                        seekerCell,
+                        wantSame,
+                    );
                 });
                 if (!wantSame && current.length > 0 && next.length === 0) {
                     const distribution =

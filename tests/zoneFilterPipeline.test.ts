@@ -1338,3 +1338,59 @@ describe("nearest-facility matching (cinema and friends)", () => {
         expect(await run(false)).toEqual(["far", "straddle"]);
     });
 });
+
+describe("airport matching checks the whole hiding zone", () => {
+    // Two airports 20 miles apart along 40.7°N; the cells meet 10 miles east
+    // of the west one. Half-mile hiding zones, seeker beside the west airport.
+    const mile = 1 / (69.17 * Math.cos((40.7 * Math.PI) / 180));
+    const west = turf.point([-74.0, 40.7], { iata: "WST" });
+    const east = turf.point([-74.0 + 20 * mile, 40.7], { iata: "EST" });
+    const data = {
+        type: "airport" as const,
+        lat: 40.7,
+        lng: -74.0 + 0.5 * mile,
+        same: true,
+        drag: false,
+        color: "black",
+        collapsed: false,
+    };
+    const zoneKey = "fixture-airport-zone";
+    const cache = new Map([
+        [
+            matchingFacilityCacheKey(data as any, zoneKey),
+            turf.featureCollection([west, east]),
+        ],
+    ]);
+    const circles = buildCirclesFromPlaces(
+        [
+            mkPlace("home", -74.0 + 2 * mile, 40.7, "Home"),
+            // Its own point is nearer the east airport, but its zone reaches
+            // back to 9.8 mi, inside the west airport's cell.
+            mkPlace("straddle", -74.0 + 10.3 * mile, 40.7, "Straddle"),
+            mkPlace("far", -74.0 + 15 * mile, 40.7, "Far"),
+        ],
+        { radius: 0.5, units: "miles" },
+    );
+    const run = (same: boolean) =>
+        applyQuestionFilters({
+            circles,
+            questions: [
+                { id: "matching", key: 1, data: { ...data, same } },
+            ] as unknown as Question[],
+            measuringPoiCache: new Map(),
+            matchingFacilityCache: cache,
+            matchingZoneKey: zoneKey,
+            hidingRadius: 0.5,
+            useCustomStations: false,
+            includeDefaultStations: true,
+            planningModeEnabled: false,
+        }).then((out) => out.map((c) => c.properties.properties.id).sort());
+
+    it("keeps a station whose hiding zone reaches into the seeker's airport cell", async () => {
+        expect(await run(true)).toEqual(["home", "straddle"]);
+    });
+
+    it("keeps a straddling station for Different too", async () => {
+        expect(await run(false)).toEqual(["far", "straddle"]);
+    });
+});
