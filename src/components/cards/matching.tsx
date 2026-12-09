@@ -485,6 +485,27 @@ export const MatchingQuestionComponent = ({
                 </SidebarMenuItem>
             );
             break;
+        case "major-water":
+            questionSpecific = (
+                <span className="px-2 text-center text-orange-500">
+                    Nearest IHO sea area (Expert rule book p.39), by nearest
+                    coastline: rivers and lakes never count. Europe only for
+                    now. Sea areas from Marine Regions (marineregions.org, CC BY
+                    4.0).
+                </span>
+            );
+            break;
+        case "rail-stops-in-zone":
+            questionSpecific = (
+                <span className="px-2 text-center text-orange-500">
+                    Photo question (Expert rule book p.28, large games): the
+                    hider sends a photo of every other rail stop in their zone —
+                    metro, tram, funicular, any rail. None keeps stations with
+                    no other stop in their zone; Some keeps the rest. A
+                    station&apos;s own platforms don&apos;t count.
+                </span>
+            );
+            break;
         case "same-community-district":
             questionSpecific = (
                 <span className="px-2 text-center text-orange-500">
@@ -715,15 +736,16 @@ export const MatchingQuestionComponent = ({
             </SidebarMenuItem>
             {questionSpecific}
 
-            {data.type !== "custom-zone" && (
-                <LatitudeLongitude
-                    latitude={data.lat}
-                    longitude={data.lng}
-                    colorName={data.color}
-                    onChange={applyLatLng(data)}
-                    disabled={!data.drag || $isLoading}
-                />
-            )}
+            {data.type !== "custom-zone" &&
+                data.type !== "rail-stops-in-zone" && (
+                    <LatitudeLongitude
+                        latitude={data.lat}
+                        longitude={data.lng}
+                        colorName={data.color}
+                        onChange={applyLatLng(data)}
+                        disabled={!data.drag || $isLoading}
+                    />
+                )}
             {data.type !== "pick-type" && (
                 <ResultRow
                     className={cn(
@@ -772,6 +794,23 @@ export const MatchingQuestionComponent = ({
                             <ToggleGroupItem value="different">
                                 Different
                             </ToggleGroupItem>
+                        </ToggleGroup>
+                    ) : data.type === "rail-stops-in-zone" ? (
+                        <ToggleGroup
+                            className="grow"
+                            type="single"
+                            value={data.same ? "none" : "some"}
+                            onValueChange={(value) => {
+                                if (value === "none") {
+                                    questionModified((data.same = true));
+                                } else if (value === "some") {
+                                    questionModified((data.same = false));
+                                }
+                            }}
+                            disabled={!!$hiderMode || !data.drag || $isLoading}
+                        >
+                            <ToggleGroupItem value="none">None</ToggleGroupItem>
+                            <ToggleGroupItem value="some">Some</ToggleGroupItem>
                         </ToggleGroup>
                     ) : (
                         <ToggleGroup

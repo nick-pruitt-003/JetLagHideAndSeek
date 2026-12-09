@@ -300,6 +300,12 @@ const ordinaryMatchingQuestionSchema = baseMatchingQuestionSchema.extend({
                 .literal("same-district")
                 .describe("Same Political District Question"),
             z
+                .literal("major-water")
+                .describe("Major External Body of Water (Nearest IHO Sea)"),
+            z
+                .literal("rail-stops-in-zone")
+                .describe("Every Rail Stop In Your Zone (Photo)"),
+            z
                 .literal("same-community-district")
                 .describe("Same NYC Community District (2nd Admin Division)"),
             z

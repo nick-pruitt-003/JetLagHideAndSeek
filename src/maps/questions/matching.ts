@@ -30,6 +30,7 @@ import {
     trainLineNodeFinder,
 } from "@/maps/api";
 import { findCommunityDistrictAtPoint } from "@/maps/api/community-districts";
+import { findSeaRegionAtPoint } from "@/maps/api/iho-seas";
 import osmtogeojson from "@/maps/api/osm-to-geojson";
 import { modifyMapData, safeUnion } from "@/maps/geo-utils";
 import { geoSpatialVoronoi } from "@/maps/geo-utils";
@@ -48,6 +49,7 @@ import {
     hiderInsideEliminatedArea,
     nearestForSeekerAndHider,
 } from "@/maps/questions/hider-flip";
+import { RAIL_STOP_FILTER } from "@/maps/questions/rail-stops";
 import type {
     HomeGameMatchingQuestions,
     MatchingQuestion,
@@ -121,9 +123,30 @@ export const findMatchingPlaces = async (question: MatchingQuestion) => {
         case "same-zip":
         case "same-district":
         case "same-community-district":
+        case "major-water":
         case "same-latitude":
         case "same-longitude":
             return [];
+        case "rail-stops-in-zone": {
+            const data = await findPlacesInZone(
+                RAIL_STOP_FILTER,
+                "Finding rail stops...",
+                "nwr",
+                "center",
+                [],
+                0,
+                true,
+            );
+            return (osmtogeojson(data) as FeatureCollection<Point>).features
+                .map((f) =>
+                    f.geometry?.type === "Point"
+                        ? f
+                        : (turf.centroid(f as any, {
+                              properties: f.properties,
+                          }) as Feature<Point>),
+                )
+                .filter((f) => !!f.geometry);
+        }
         case "airport": {
             return filterAirportsByDisabled(
                 await fetchAirportPointsUnfiltered(question),
@@ -225,6 +248,33 @@ export const determineMatchingBoundary = memoize(
                 if (!boundary) {
                     toast.warning(
                         "Could not find a political district for this location.",
+                    );
+                    return false;
+                }
+                break;
+            }
+            case "rail-stops-in-zone":
+                // Cuts stations, not the map: see zonePipeline.
+                return false;
+            case "major-water": {
+                try {
+                    boundary = await findSeaRegionAtPoint(
+                        question.lat,
+                        question.lng,
+                    );
+                } catch {
+                    // Don't memoize a failed load: retry on the next refresh.
+                    queueMicrotask(() =>
+                        determineMatchingBoundary.cache.delete(question),
+                    );
+                    toast.warning(
+                        "Couldn't load the sea map. Check your connection and try again.",
+                    );
+                    return false;
+                }
+                if (!boundary) {
+                    toast.warning(
+                        "Major External Body of Water only covers Europe for now.",
                     );
                     return false;
                 }

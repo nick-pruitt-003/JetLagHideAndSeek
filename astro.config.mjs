@@ -166,6 +166,9 @@ const serwistIntegration = ({ disable }) => ({
                     "**/maplibre-gl.*.js",
                     "**/maplibre-gl.*.css",
                     "**/leaflet-maplibre-gl.*.js",
+                    // Europe nearest-sea map for the sea question; runtime-
+                    // cached in src/sw.ts for whoever asks one.
+                    "**/europe-nearest-sea.*.js",
                 ],
                 maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
                 injectionPoint: "self.__SW_MANIFEST",

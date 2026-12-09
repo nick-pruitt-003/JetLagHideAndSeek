@@ -211,6 +211,15 @@ const serwist = new Serwist({
             handler: cacheFirst("maplibre-assets", 10, 365 * DAY),
         },
         {
+            // The nearest-sea map loads only for a "Major External Body of
+            // Water" question, so it's kept out of the precache and cached
+            // here the first time someone asks one.
+            matcher: ({ url, sameOrigin }: { url: URL; sameOrigin: boolean }) =>
+                sameOrigin &&
+                /europe-nearest-sea\.[^/]+\.js$/i.test(url.pathname),
+            handler: cacheFirst("sea-areas", 4, 365 * DAY),
+        },
+        {
             // Same-origin API routes (on Railway these are live node
             // endpoints; on GH Pages they 404 and the client falls back
             // to the public CORS proxy). NetworkFirst with a short

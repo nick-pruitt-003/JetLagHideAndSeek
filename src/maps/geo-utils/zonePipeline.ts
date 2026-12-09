@@ -49,6 +49,7 @@ import {
     determineMatchingBoundary,
     findMatchingPlaces,
 } from "@/maps/questions/matching";
+import { hasOtherRailStop, railStopsKeep } from "@/maps/questions/rail-stops";
 import type {
     MatchingQuestion,
     MatchingQuestionWithFacilityOsmRefs,
@@ -517,6 +518,14 @@ function isVoronoiMatchingType(data: Question["data"]): boolean {
     return typeof t === "string" && t.endsWith("-full");
 }
 
+function isRailStopsType(data: Question["data"]): boolean {
+    return (
+        !!data &&
+        typeof data === "object" &&
+        (data as { type?: string }).type === "rail-stops-in-zone"
+    );
+}
+
 function normalizeMatchingPointsToFc(
     raw:
         | FeatureCollection<Point>
@@ -547,7 +556,8 @@ export async function prefetchMatchingFacilityPoints(
     const unique = new Map<string, MatchingQuestion>();
     for (const q of questions) {
         if (q.id !== "matching") continue;
-        if (!isVoronoiMatchingType(q.data)) continue;
+        if (!isVoronoiMatchingType(q.data) && !isRailStopsType(q.data))
+            continue;
         const key = matchingFacilityCacheKey(
             q.data as MatchingQuestion,
             zoneKey,
@@ -820,6 +830,39 @@ export async function applyQuestionFilters({
     for (const question of questions) {
         if (planningModeEnabled && question.data.drag) continue;
 
+        if (question.id === "matching" && isRailStopsType(question.data)) {
+            if (current.length === 0) break;
+            const data = question.data as MatchingQuestion;
+            const key = matchingFacilityCacheKey(data, matchingZoneKey);
+            let stops = matchingFacilityCache.get(key);
+            if (!stops) {
+                stops = normalizeMatchingPointsToFc(
+                    await findMatchingPlaces(data),
+                );
+                matchingFacilityCache.set(key, stops);
+            }
+            if (stops.features.length === 0) {
+                toast?.warning(
+                    "No rail stops found for the 'Every Rail Stop In Your Zone' question; that filter was skipped.",
+                    { toastId: "rail-stops-none" },
+                );
+                continue;
+            }
+            const none = data.same === true;
+            const railStops = stops;
+            current = current.filter((circle) =>
+                railStopsKeep(
+                    hasOtherRailStop(
+                        circle as unknown as Feature<Polygon>,
+                        circle.properties as unknown as Feature<Point>,
+                        railStops,
+                    ),
+                    none,
+                ),
+            );
+            continue;
+        }
+
         if (
             question.id === "matching" &&
             isVoronoiMatchingType(question.data)
@@ -1007,6 +1050,7 @@ export async function applyQuestionFilters({
                 question.data.type === "same-zip" ||
                 question.data.type === "same-district" ||
                 question.data.type === "same-community-district" ||
+                question.data.type === "major-water" ||
                 question.data.type === "custom-zone")
         ) {
             if (current.length === 0) break;

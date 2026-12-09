@@ -101,6 +101,10 @@ export const EXPERT_MATCHING_TYPES = new Set<string>([
     // 2nd administrative division in an NYC game [p.36]: "where your 1st
     // administrative division was boroughs, this would be community districts."
     "same-community-district",
+    // Major External Body of Water: nearest IHO sea area [p.39].
+    "major-water",
+    // "Every Rail Stop In Your Zone" photo question [p.28], as a map cut.
+    "rail-stops-in-zone",
     "major-city",
     // Other divisions
     "same-latitude",
