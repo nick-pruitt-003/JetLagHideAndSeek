@@ -556,8 +556,7 @@ export async function prefetchMatchingFacilityPoints(
     const unique = new Map<string, MatchingQuestion>();
     for (const q of questions) {
         if (q.id !== "matching") continue;
-        if (!isVoronoiMatchingType(q.data) && !isRailStopsType(q.data))
-            continue;
+        if (!isVoronoiMatchingType(q.data)) continue;
         const key = matchingFacilityCacheKey(
             q.data as MatchingQuestion,
             zoneKey,
@@ -832,30 +831,19 @@ export async function applyQuestionFilters({
 
         if (question.id === "matching" && isRailStopsType(question.data)) {
             if (current.length === 0) break;
-            const data = question.data as MatchingQuestion;
-            const key = matchingFacilityCacheKey(data, matchingZoneKey);
-            let stops = matchingFacilityCache.get(key);
-            if (!stops) {
-                stops = normalizeMatchingPointsToFc(
-                    await findMatchingPlaces(data),
-                );
-                matchingFacilityCache.set(key, stops);
-            }
-            if (stops.features.length === 0) {
-                toast?.warning(
-                    "No rail stops found for the 'Every Rail Stop In Your Zone' question; that filter was skipped.",
-                    { toastId: "rail-stops-none" },
-                );
-                continue;
-            }
-            const none = data.same === true;
-            const railStops = stops;
+            // The other stops are the other hiding zones: every station on
+            // the full list (not just those left after earlier questions),
+            // so no extra Overpass query is needed.
+            const stops = turf.featureCollection(
+                circles.map((c) => c.properties as unknown as Feature<Point>),
+            );
+            const none = (question.data as MatchingQuestion).same === true;
             current = current.filter((circle) =>
                 railStopsKeep(
                     hasOtherRailStop(
                         circle as unknown as Feature<Polygon>,
                         circle.properties as unknown as Feature<Point>,
-                        railStops,
+                        stops,
                     ),
                     none,
                 ),

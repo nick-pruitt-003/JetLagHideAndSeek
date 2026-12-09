@@ -3,16 +3,13 @@
  * p.28]: a photo question the map can still answer. The hider sends a photo
  * of every other rail stop in their zone, so "None" (no photos) keeps only
  * stations with no other stop in their zone, and "Some" keeps the rest.
- * Any rail counts — metro, tram, funicular — even stops that aren't legal
- * hiding stations.
+ * The other stops are the game's other hiding zones, so the question needs
+ * no extra map data.
  */
 import * as turf from "@turf/turf";
 import type { Feature, FeatureCollection, Point, Polygon } from "geojson";
 
 import { stationNameMatchKey } from "@/lib/transit/osm-gtfs-match";
-
-/** OSM rail stops: stations (incl. metro, funicular), halts, tram stops. */
-export const RAIL_STOP_FILTER = '["railway"~"^(station|halt|tram_stop)$"]';
 
 /** A stop this close to the hiding station is part of it (its platforms). */
 export const OWN_STATION_METERS = 150;

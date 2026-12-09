@@ -1,12 +1,11 @@
 import * as turf from "@turf/turf";
 import type { Feature, Point } from "geojson";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { StationPlace } from "@/maps/api";
 import {
     applyQuestionFilters,
     buildCirclesFromPlaces,
-    matchingFacilityCacheKey,
 } from "@/maps/geo-utils/zonePipeline";
 import { hasOtherRailStop } from "@/maps/questions/rail-stops";
 import type { Question } from "@/maps/schema";
@@ -81,29 +80,54 @@ describe("Every Rail Stop In Your Zone", () => {
         color: "black",
         collapsed: false,
     };
-    const zoneKey = "fixture-rail-stops";
+    // In a game, the other stops are the other hiding zones.
+    const zones = buildCirclesFromPlaces(
+        [
+            place("alone", at(0), "Alone"),
+            place("busy", at(5), "Busy"),
+            place("nazionale", at(5.2), "Via Nazionale"),
+            place("named", at(10), "Named"),
+            place("named-platform", at(10.12), "Named"),
+            place("far", at(20), "Far Away"),
+        ],
+        { radius: 0.25, units: "miles" },
+    );
     const run = (none: boolean) =>
         applyQuestionFilters({
-            circles,
+            circles: zones,
             questions: [
                 { id: "matching", key: 1, data: { ...data, same: none } },
             ] as unknown as Question[],
             measuringPoiCache: new Map(),
-            matchingFacilityCache: new Map([
-                [matchingFacilityCacheKey(data as any, zoneKey), stops],
-            ]),
-            matchingZoneKey: zoneKey,
+            matchingFacilityCache: new Map(),
+            matchingZoneKey: "fixture-rail-stops",
             hidingRadius: 0.25,
             useCustomStations: false,
             includeDefaultStations: true,
             planningModeEnabled: false,
         }).then((out) => out.map((c) => c.properties.properties.id).sort());
 
-    it("None keeps only stations with no other stop in their zone", async () => {
-        expect(await run(true)).toEqual(["alone", "named"]);
+    it("None keeps only zones with no other hiding zone inside", async () => {
+        expect(await run(true)).toEqual([
+            "alone",
+            "far",
+            "named",
+            "named-platform",
+        ]);
     });
 
     it("Some keeps the others", async () => {
-        expect(await run(false)).toEqual(["busy"]);
+        expect(await run(false)).toEqual(["busy", "nazionale"]);
+    });
+
+    it("needs no map data beyond the hiding zones", async () => {
+        const fetch = vi.fn(async () => new Response("{}"));
+        vi.stubGlobal("fetch", fetch);
+        try {
+            await run(true);
+            expect(fetch).not.toHaveBeenCalled();
+        } finally {
+            vi.unstubAllGlobals();
+        }
     });
 });

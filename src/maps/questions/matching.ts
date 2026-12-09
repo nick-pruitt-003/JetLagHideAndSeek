@@ -49,7 +49,6 @@ import {
     hiderInsideEliminatedArea,
     nearestForSeekerAndHider,
 } from "@/maps/questions/hider-flip";
-import { RAIL_STOP_FILTER } from "@/maps/questions/rail-stops";
 import type {
     HomeGameMatchingQuestions,
     MatchingQuestion,
@@ -124,29 +123,10 @@ export const findMatchingPlaces = async (question: MatchingQuestion) => {
         case "same-district":
         case "same-community-district":
         case "major-water":
+        case "rail-stops-in-zone": // uses the hiding zones: see zonePipeline
         case "same-latitude":
         case "same-longitude":
             return [];
-        case "rail-stops-in-zone": {
-            const data = await findPlacesInZone(
-                RAIL_STOP_FILTER,
-                "Finding rail stops...",
-                "nwr",
-                "center",
-                [],
-                0,
-                true,
-            );
-            return (osmtogeojson(data) as FeatureCollection<Point>).features
-                .map((f) =>
-                    f.geometry?.type === "Point"
-                        ? f
-                        : (turf.centroid(f as any, {
-                              properties: f.properties,
-                          }) as Feature<Point>),
-                )
-                .filter((f) => !!f.geometry);
-        }
         case "airport": {
             return filterAirportsByDisabled(
                 await fetchAirportPointsUnfiltered(question),

@@ -499,10 +499,10 @@ export const MatchingQuestionComponent = ({
             questionSpecific = (
                 <span className="px-2 text-center text-orange-500">
                     Photo question (Expert rule book p.28, large games): the
-                    hider sends a photo of every other rail stop in their zone —
-                    metro, tram, funicular, any rail. None keeps stations with
-                    no other stop in their zone; Some keeps the rest. A
-                    station&apos;s own platforms don&apos;t count.
+                    hider sends a photo of every other rail stop in their zone.
+                    Uses your hiding-zone stations: None keeps zones with no
+                    other station inside; Some keeps the rest. A station&apos;s
+                    own platforms don&apos;t count.
                 </span>
             );
             break;
