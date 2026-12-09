@@ -467,6 +467,11 @@ const weatherQuestionSchema = ordinaryBaseQuestionSchema.extend({
     samples: z.array(z.tuple([z.number(), z.number(), z.number()])).default([]),
     /** ISO time the samples were fetched. */
     fetchedAt: z.string().nullable().default(null),
+    /**
+     * The past local moment ("YYYY-MM-DDTHH:mm") the samples show, or null
+     * for the weather when they were fetched.
+     */
+    asOf: z.string().nullable().default(null),
 });
 
 export const questionSchema = z.union([

@@ -7,7 +7,11 @@ import {
     expertDegreeStep,
     expertHidingRadius,
 } from "@/lib/expert-mode";
-import { readWeatherValue, weatherRequestUrl } from "@/maps/api/weather";
+import {
+    parseWeatherMoment,
+    readWeatherValue,
+    weatherRequestUrl,
+} from "@/maps/api/weather";
 import {
     degreeBandBounds,
     degreeBandPolygon,
@@ -102,6 +106,64 @@ describe("weather questions", () => {
         expect(readWeatherValue("humidity", { current: {} })).toBeNull();
     });
 
+    it("asks for past weather at a local date and hour", () => {
+        const at = "2024-06-15T14:00";
+        const temp = new URL(
+            weatherRequestUrl("temperature", [[7.45, 46.95]], "metric", at),
+        );
+        expect(temp.hostname).toBe("historical-forecast-api.open-meteo.com");
+        expect(temp.searchParams.get("hourly")).toBe("temperature_2m");
+        expect(temp.searchParams.get("current")).toBeNull();
+        expect(temp.searchParams.get("start_date")).toBe("2024-06-15");
+        expect(temp.searchParams.get("end_date")).toBe("2024-06-15");
+        expect(temp.searchParams.get("timezone")).toBe("auto");
+
+        const rain = new URL(
+            weatherRequestUrl("rain_chance", [[0, 0]], "metric", at),
+        );
+        expect(rain.searchParams.get("daily")).toBe(
+            "precipitation_probability_max",
+        );
+        expect(rain.searchParams.get("forecast_days")).toBeNull();
+
+        const aqi = new URL(
+            weatherRequestUrl("air_quality", [[0, 0]], "metric", at),
+        );
+        expect(aqi.hostname).toBe("air-quality-api.open-meteo.com");
+        expect(aqi.searchParams.get("hourly")).toBe("us_aqi");
+        expect(aqi.searchParams.get("start_date")).toBe("2024-06-15");
+    });
+
+    it("reads the chosen hour from a past-weather response", () => {
+        const hourly = { temperature_2m: [...Array(24).keys()] };
+        expect(readWeatherValue("temperature", { hourly }, 14)).toBe(14);
+        expect(
+            readWeatherValue("air_quality", { hourly: { us_aqi: [5] } }, 0),
+        ).toBe(5);
+        expect(readWeatherValue("temperature", { hourly }, 30)).toBeNull();
+    });
+
+    it("shares the replay moment only while it is set", async () => {
+        const { hidingZone, weatherAt } = await import("@/lib/context");
+        weatherAt.set("2024-06-15T14:00");
+        expect(hidingZone.get()).toHaveProperty(
+            "weatherAt",
+            "2024-06-15T14:00",
+        );
+        weatherAt.set(null);
+        expect(hidingZone.get()).not.toHaveProperty("weatherAt");
+    });
+
+    it("only accepts a whole date and hour as the replay moment", () => {
+        expect(parseWeatherMoment("2024-06-15T14:00")).toEqual({
+            date: "2024-06-15",
+            hour: 14,
+        });
+        expect(parseWeatherMoment("2024-06-15")).toBeNull();
+        expect(parseWeatherMoment("2024-06-15T25:00")).toBeNull();
+        expect(parseWeatherMoment(null)).toBeNull();
+    });
+
     it("lays a padded regular grid over the territory", () => {
         const grid = weatherSampleGrid([-74, 40, -73, 41], 3);
         expect(grid).toHaveLength(9);
@@ -131,6 +193,7 @@ describe("weather questions", () => {
             units: "imperial",
             samples,
             fetchedAt: null,
+            asOf: null,
         };
     };
 

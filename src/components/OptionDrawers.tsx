@@ -65,10 +65,12 @@ import {
     thunderforestApiKey,
     triggerLocalRefresh,
     useCustomStations,
+    weatherAt,
 } from "@/lib/context";
 import { expertHidingRadius, GAME_SIZE_LABELS } from "@/lib/expert-mode";
 import { parseReachabilityPayload } from "@/lib/share/reachability-payload";
 import { cn, compress, decompress, shareOrFallback } from "@/lib/utils";
+import { parseWeatherMoment } from "@/maps/api/weather";
 import {
     stationsByCentrality,
     topSpots,
@@ -229,6 +231,7 @@ export const OptionDrawers = ({ className }: { className?: string }) => {
     const $followMe = useStore(followMe);
     const $customInitPref = useStore(customInitPreference);
     const $expertMode = useStore(expertMode);
+    const $weatherAt = useStore(weatherAt);
     const $gameSize = useStore(gameSize);
     const lastDefaultUnitRef = useRef($defaultUnit);
     const hasSyncedInitialUnitRef = useRef(false);
@@ -390,6 +393,13 @@ export const OptionDrawers = ({ className }: { className?: string }) => {
                     { toastId: "train-date-mismatch", autoClose: 12000 },
                 );
             }
+
+            // Sent only when set, so its absence means the weather right now.
+            weatherAt.set(
+                parseWeatherMoment(geojson.weatherAt)
+                    ? geojson.weatherAt
+                    : null,
+            );
 
             // Sent only when Expert Mode is on, so its absence means classic.
             expertMode.set(geojson.expertMode === true);
@@ -759,6 +769,49 @@ export const OptionDrawers = ({ className }: { className?: string }) => {
                                     </p>
                                 </>
                             )}
+                            <Separator className="bg-slate-300 w-[280px]" />
+                            <Label htmlFor="weatherAt">
+                                Weather date and time
+                            </Label>
+                            <div className="flex flex-row gap-2 w-[280px]">
+                                <Input
+                                    type="datetime-local"
+                                    id="weatherAt"
+                                    step={3600}
+                                    max={(() => {
+                                        // Local "now", in datetime-local form.
+                                        const d = new Date();
+                                        d.setMinutes(
+                                            d.getMinutes() -
+                                                d.getTimezoneOffset(),
+                                        );
+                                        return d.toISOString().slice(0, 16);
+                                    })()}
+                                    value={$weatherAt ?? ""}
+                                    onChange={(e) =>
+                                        weatherAt.set(
+                                            parseWeatherMoment(e.target.value)
+                                                ? e.target.value
+                                                : null,
+                                        )
+                                    }
+                                />
+                                <Button
+                                    variant="outline"
+                                    onClick={() => weatherAt.set(null)}
+                                    disabled={!$weatherAt}
+                                >
+                                    Now
+                                </Button>
+                            </div>
+                            <p className="text-xs text-muted-foreground w-[280px] text-center">
+                                Empty uses the weather right now. Set it to
+                                replay a past game: weather questions use that
+                                hour, in the play area&apos;s local time.
+                                History starts in 2021; air quality in Aug 2022;
+                                chance of rain only in May 2024. Tap Refresh on
+                                existing weather questions.
+                            </p>
                             <Separator className="bg-slate-300 w-[280px]" />
                             <Label>Default Unit</Label>
                             <UnitSelect

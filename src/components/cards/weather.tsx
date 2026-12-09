@@ -25,6 +25,7 @@ import {
     isLoading,
     questionModified,
     triggerLocalRefresh,
+    weatherAt,
 } from "@/lib/context";
 import { WEATHER_METRIC_LABELS, weatherMetricUnit } from "@/maps/api/weather";
 import {
@@ -33,6 +34,20 @@ import {
     weatherUnitSystem,
 } from "@/maps/questions/weather";
 import type { WeatherMetric, WeatherQuestion } from "@/maps/schema";
+
+/** "2024-06-15T14:00" → "Jun 15, 2024, 2:00 PM", in no particular time zone. */
+const showMoment = (at: string) => {
+    const [date, time] = at.split("T");
+    const [y, mo, d] = date.split("-").map(Number);
+    const [h, mi] = time.split(":").map(Number);
+    return new Date(y, mo - 1, d, h, mi).toLocaleString("en-US", {
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+        hour: "numeric",
+        minute: "2-digit",
+    });
+};
 
 export const WeatherQuestionComponent = ({
     data,
@@ -43,6 +58,7 @@ export const WeatherQuestionComponent = ({
     useStore(triggerLocalRefresh);
     const $hiderMode = useStore(hiderMode);
     const $isLoading = useStore(isLoading);
+    const $weatherAt = useStore(weatherAt);
     const label = useQuestionLabel("weather", questionKey);
     const [fetching, setFetching] = React.useState(false);
     // Label in the units the snapshot was fetched in, not today's default.
@@ -103,6 +119,7 @@ export const WeatherQuestionComponent = ({
                         data.seekerValueAt = null;
                         data.units = null;
                         data.fetchedAt = null;
+                        data.asOf = null;
                         autoFetched.current = false;
                         questionModified();
                     }}
@@ -147,14 +164,25 @@ export const WeatherQuestionComponent = ({
                 </div>
                 <p className="text-xs text-muted-foreground leading-tight">
                     {data.fetchedAt
-                        ? `Open-Meteo snapshot from ${new Date(
-                              data.fetchedAt,
-                          ).toLocaleTimeString()} · map reads ${range}. `
+                        ? data.asOf
+                            ? `Open-Meteo weather for ${showMoment(data.asOf)} (local time) · map reads ${range}. `
+                            : `Open-Meteo snapshot from ${new Date(
+                                  data.fetchedAt,
+                              ).toLocaleTimeString()} · map reads ${range}. `
                         : "Samples the play area from Open-Meteo. "}
                     Edit the value to match the seekers&apos; weather app. Model
                     weather is coarse (a few km), so treat small-game results as
                     rough.
                 </p>
+                {data.fetchedAt && (data.asOf ?? null) !== $weatherAt && (
+                    <p className="text-xs text-orange-500 leading-tight">
+                        Options is set to{" "}
+                        {$weatherAt
+                            ? `${showMoment($weatherAt)}`
+                            : "the weather right now"}
+                        . Tap Refresh to use it.
+                    </p>
+                )}
             </SidebarMenuItem>
             <ResultRow>
                 <ToggleGroup

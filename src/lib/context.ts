@@ -354,6 +354,17 @@ export const servedStationsDate = persistentAtom<string | null>(
         decode: JSON.parse,
     },
 );
+// Replay weather questions at a past local date and hour ("YYYY-MM-DDTHH:mm",
+// as a datetime-local input gives it), e.g. to recreate a game from the show.
+// Null means the weather right now. Shared, so everyone sees the same answer.
+export const weatherAt = persistentAtom<string | null>(
+    gameKey("weatherAt"),
+    null,
+    {
+        encode: JSON.stringify,
+        decode: JSON.parse,
+    },
+);
 // Use the app's bundled NY/NJ/CT/PA station dataset (NYC Subway, LIRR,
 // Metro-North, NJ Transit, SEPTA, Amtrak, Hartford Line) instead of fetching
 // railway=station from Overpass. Instant, can't time out, works offline — but
@@ -599,10 +610,12 @@ const withoutExpertFields = <T extends object>(source: T): T => {
         expertMode?: unknown;
         gameSize?: unknown;
         servedStationsDate?: unknown;
+        weatherAt?: unknown;
     };
     delete copy.expertMode;
     delete copy.gameSize;
     delete copy.servedStationsDate;
+    delete copy.weatherAt;
     if (
         "properties" in copy &&
         copy.properties &&
@@ -612,6 +625,7 @@ const withoutExpertFields = <T extends object>(source: T): T => {
         delete props.expertMode;
         delete props.gameSize;
         delete props.servedStationsDate;
+        delete props.weatherAt;
         (copy as { properties: unknown }).properties = props;
     }
     return copy;
@@ -644,6 +658,7 @@ export const hidingZone = computed(
         expertMode,
         gameSize,
         servedStationsDate,
+        weatherAt,
     ],
     (
         q,
@@ -671,15 +686,19 @@ export const hidingZone = computed(
         $expertMode,
         $gameSize,
         $servedStationsDate,
+        $weatherAt,
     ) => {
         // Only ship the Expert Mode fields when it is on, so classic games
         // produce the same payload as before.
         const expert = $expertMode
             ? { expertMode: true, gameSize: $gameSize }
             : {};
-        const served = $servedStationsDate
-            ? { servedStationsDate: $servedStationsDate }
-            : {};
+        const served = {
+            ...($servedStationsDate
+                ? { servedStationsDate: $servedStationsDate }
+                : {}),
+            ...($weatherAt ? { weatherAt: $weatherAt } : {}),
+        };
         // Build the (optional) reachability share block. Omitted entirely
         // when every field is still at its default — a sharer who has
         // never touched Phase 4 ships the exact same payload they would

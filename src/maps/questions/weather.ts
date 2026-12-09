@@ -13,8 +13,14 @@ import type {
 } from "geojson";
 import { toast } from "react-toastify";
 
-import { defaultUnit, hiderMode, mapGeoJSON } from "@/lib/context";
-import { fetchWeatherValues, type WeatherUnitSystem } from "@/maps/api/weather";
+import { defaultUnit, hiderMode, mapGeoJSON, weatherAt } from "@/lib/context";
+import {
+    fetchWeatherValues,
+    parseWeatherMoment,
+    WEATHER_HISTORY_STARTS,
+    WEATHER_METRIC_LABELS,
+    type WeatherUnitSystem,
+} from "@/maps/api/weather";
 import { modifyMapData, safeUnion } from "@/maps/geo-utils";
 import type { WeatherQuestion } from "@/maps/schema";
 
@@ -75,18 +81,25 @@ export const sampleWeather = async (
     // The pin can be dragged while the request is in flight; tie the
     // reading to where it was actually taken.
     const askedAt: [number, number] = [question.lng, question.lat];
+    const at = parseWeatherMoment(weatherAt.get()) ? weatherAt.get() : null;
     const values = await fetchWeatherValues(
         question.metric,
         [...grid, askedAt],
         units,
         signal,
+        at,
     );
     const seekerValue = values.pop() ?? null;
     const known: WeatherQuestion["samples"] = grid.flatMap(([lng, lat], i) =>
         values[i] === null ? [] : [[lng, lat, values[i]!]],
     );
     if (known.length < 4) {
-        throw new Error("Open-Meteo returned no data for this area");
+        const since = WEATHER_HISTORY_STARTS[question.metric];
+        throw new Error(
+            at && at.slice(0, 10) < since
+                ? `Open-Meteo has no past ${WEATHER_METRIC_LABELS[question.metric].toLowerCase()} data before about ${since}`
+                : "Open-Meteo returned no data for this area",
+        );
     }
     // Keep every grid cell, filling gaps from the known readings, so the
     // contour grid always spans the full, evenly spaced sampled area.
@@ -100,6 +113,7 @@ export const sampleWeather = async (
     question.seekerValueAt = askedAt;
     question.units = units;
     question.fetchedAt = new Date().toISOString();
+    question.asOf = at;
     return question;
 };
 
