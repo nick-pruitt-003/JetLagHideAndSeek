@@ -16,7 +16,7 @@ import { toast } from "react-toastify";
 import { defaultUnit, hiderMode, mapGeoJSON, weatherAt } from "@/lib/context";
 import {
     fetchWeatherValues,
-    parseWeatherMoment,
+    normalizeWeatherMoment,
     WEATHER_HISTORY_STARTS,
     WEATHER_METRIC_LABELS,
     type WeatherUnitSystem,
@@ -81,7 +81,7 @@ export const sampleWeather = async (
     // The pin can be dragged while the request is in flight; tie the
     // reading to where it was actually taken.
     const askedAt: [number, number] = [question.lng, question.lat];
-    const at = parseWeatherMoment(weatherAt.get()) ? weatherAt.get() : null;
+    const at = normalizeWeatherMoment(weatherAt.get());
     const values = await fetchWeatherValues(
         question.metric,
         [...grid, askedAt],

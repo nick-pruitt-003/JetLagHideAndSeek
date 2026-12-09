@@ -59,14 +59,42 @@ const HOURLY_VARIABLE: Record<Exclude<WeatherMetric, "rain_chance">, string> = {
 };
 
 /**
- * A moment to replay, as the `datetime-local` value "YYYY-MM-DDTHH:mm" in
- * the play area's own time zone. Returns null when it isn't one.
+ * A moment to replay, as a `datetime-local` value "YYYY-MM-DDTHH:mm" in the
+ * play area's own time zone. Some browsers (Safari) add seconds, so those
+ * are accepted too. Returns null when it isn't a complete date and time.
  */
 export const parseWeatherMoment = (at: string | null | undefined) => {
-    const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}):\d{2}$/.exec(at ?? "");
+    const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?$/.exec(
+        at ?? "",
+    );
     if (!m) return null;
     const hour = Number(m[2]);
-    return hour <= 23 ? { date: m[1], hour } : null;
+    return hour <= 23 ? { date: m[1], hour, minute: m[3] } : null;
+};
+
+/** The same moment as "YYYY-MM-DDTHH:mm", or null when it isn't one. */
+export const normalizeWeatherMoment = (at: string | null | undefined) => {
+    const m = parseWeatherMoment(at);
+    return m
+        ? `${m.date}T${String(m.hour).padStart(2, "0")}:${m.minute}`
+        : null;
+};
+
+/** "2024-06-15T14:00" → "Jun 15, 2024, 2:00 PM", in no particular time zone. */
+export const describeWeatherMoment = (at: string) => {
+    const m = parseWeatherMoment(at);
+    if (!m) return at;
+    const [y, mo, d] = m.date.split("-").map(Number);
+    return new Date(y, mo - 1, d, m.hour, Number(m.minute)).toLocaleString(
+        "en-US",
+        {
+            month: "short",
+            day: "numeric",
+            year: "numeric",
+            hour: "numeric",
+            minute: "2-digit",
+        },
+    );
 };
 
 /**

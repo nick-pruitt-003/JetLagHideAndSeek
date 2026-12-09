@@ -8,6 +8,7 @@ import {
     expertHidingRadius,
 } from "@/lib/expert-mode";
 import {
+    normalizeWeatherMoment,
     parseWeatherMoment,
     readWeatherValue,
     weatherRequestUrl,
@@ -158,7 +159,16 @@ describe("weather questions", () => {
         expect(parseWeatherMoment("2024-06-15T14:00")).toEqual({
             date: "2024-06-15",
             hour: 14,
+            minute: "00",
         });
+        // Safari can add seconds.
+        expect(normalizeWeatherMoment("2024-06-15T14:00:00")).toBe(
+            "2024-06-15T14:00",
+        );
+        expect(normalizeWeatherMoment("2024-06-15T14:30:00.000")).toBe(
+            "2024-06-15T14:30",
+        );
+        expect(normalizeWeatherMoment("")).toBeNull();
         expect(parseWeatherMoment("2024-06-15")).toBeNull();
         expect(parseWeatherMoment("2024-06-15T25:00")).toBeNull();
         expect(parseWeatherMoment(null)).toBeNull();

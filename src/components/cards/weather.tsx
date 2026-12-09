@@ -27,27 +27,17 @@ import {
     triggerLocalRefresh,
     weatherAt,
 } from "@/lib/context";
-import { WEATHER_METRIC_LABELS, weatherMetricUnit } from "@/maps/api/weather";
+import {
+    describeWeatherMoment as showMoment,
+    WEATHER_METRIC_LABELS,
+    weatherMetricUnit,
+} from "@/maps/api/weather";
 import {
     sampleWeather,
     weatherThreshold,
     weatherUnitSystem,
 } from "@/maps/questions/weather";
 import type { WeatherMetric, WeatherQuestion } from "@/maps/schema";
-
-/** "2024-06-15T14:00" → "Jun 15, 2024, 2:00 PM", in no particular time zone. */
-const showMoment = (at: string) => {
-    const [date, time] = at.split("T");
-    const [y, mo, d] = date.split("-").map(Number);
-    const [h, mi] = time.split(":").map(Number);
-    return new Date(y, mo - 1, d, h, mi).toLocaleString("en-US", {
-        month: "short",
-        day: "numeric",
-        year: "numeric",
-        hour: "numeric",
-        minute: "2-digit",
-    });
-};
 
 export const WeatherQuestionComponent = ({
     data,

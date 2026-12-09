@@ -13,7 +13,7 @@ import {
     DrawerTitle,
     DrawerTrigger,
 } from "@/components/ui/drawer";
-import { Input } from "@/components/ui/input";
+import { Input, RawInput } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
@@ -70,7 +70,10 @@ import {
 import { expertHidingRadius, GAME_SIZE_LABELS } from "@/lib/expert-mode";
 import { parseReachabilityPayload } from "@/lib/share/reachability-payload";
 import { cn, compress, decompress, shareOrFallback } from "@/lib/utils";
-import { parseWeatherMoment } from "@/maps/api/weather";
+import {
+    describeWeatherMoment,
+    normalizeWeatherMoment,
+} from "@/maps/api/weather";
 import {
     stationsByCentrality,
     topSpots,
@@ -232,6 +235,16 @@ export const OptionDrawers = ({ className }: { className?: string }) => {
     const $customInitPref = useStore(customInitPreference);
     const $expertMode = useStore(expertMode);
     const $weatherAt = useStore(weatherAt);
+    // What's typed in the date box. Kept apart from the setting so a
+    // half-typed or browser-specific value never wipes the box; the setting
+    // only changes once there's a complete date and time.
+    const [weatherDraft, setWeatherDraft] = useState($weatherAt ?? "");
+    useEffect(() => {
+        if (normalizeWeatherMoment(weatherDraft) !== $weatherAt) {
+            setWeatherDraft($weatherAt ?? "");
+        }
+        // Only follow outside changes (Now, a shared link), not typing.
+    }, [$weatherAt]);
     const $gameSize = useStore(gameSize);
     const lastDefaultUnitRef = useRef($defaultUnit);
     const hasSyncedInitialUnitRef = useRef(false);
@@ -395,11 +408,7 @@ export const OptionDrawers = ({ className }: { className?: string }) => {
             }
 
             // Sent only when set, so its absence means the weather right now.
-            weatherAt.set(
-                parseWeatherMoment(geojson.weatherAt)
-                    ? geojson.weatherAt
-                    : null,
-            );
+            weatherAt.set(normalizeWeatherMoment(geojson.weatherAt));
 
             // Sent only when Expert Mode is on, so its absence means classic.
             expertMode.set(geojson.expertMode === true);
@@ -774,10 +783,15 @@ export const OptionDrawers = ({ className }: { className?: string }) => {
                                 Weather date and time
                             </Label>
                             <div className="flex flex-row gap-2 w-[280px]">
-                                <Input
+                                {/* Not the debounced Input: it reports a change only
+                                    after half a second, so a date picked just before
+                                    closing Options was lost. */}
+                                <RawInput
                                     type="datetime-local"
                                     id="weatherAt"
-                                    step={3600}
+                                    // The app is always dark; without this
+                                    // the calendar icon is black on black.
+                                    className="[color-scheme:dark]"
                                     max={(() => {
                                         // Local "now", in datetime-local form.
                                         const d = new Date();
@@ -787,30 +801,45 @@ export const OptionDrawers = ({ className }: { className?: string }) => {
                                         );
                                         return d.toISOString().slice(0, 16);
                                     })()}
-                                    value={$weatherAt ?? ""}
-                                    onChange={(e) =>
-                                        weatherAt.set(
-                                            parseWeatherMoment(e.target.value)
-                                                ? e.target.value
-                                                : null,
+                                    value={weatherDraft}
+                                    onChange={(e) => {
+                                        setWeatherDraft(e.target.value);
+                                        const at = normalizeWeatherMoment(
+                                            e.target.value,
+                                        );
+                                        if (at) weatherAt.set(at);
+                                        // Empty and not mid-entry: cleared.
+                                        else if (
+                                            !e.target.value &&
+                                            !e.target.validity.badInput
                                         )
-                                    }
+                                            weatherAt.set(null);
+                                    }}
                                 />
                                 <Button
                                     variant="outline"
-                                    onClick={() => weatherAt.set(null)}
-                                    disabled={!$weatherAt}
+                                    onClick={() => {
+                                        setWeatherDraft("");
+                                        weatherAt.set(null);
+                                    }}
+                                    disabled={!$weatherAt && !weatherDraft}
                                 >
                                     Now
                                 </Button>
                             </div>
+                            <p
+                                className={`text-sm w-[280px] text-center ${$weatherAt ? "font-semibold text-orange-500" : "text-muted-foreground"}`}
+                            >
+                                {$weatherAt
+                                    ? `Using the weather on ${describeWeatherMoment($weatherAt)}`
+                                    : "Using the weather right now"}
+                            </p>
                             <p className="text-xs text-muted-foreground w-[280px] text-center">
-                                Empty uses the weather right now. Set it to
-                                replay a past game: weather questions use that
-                                hour, in the play area&apos;s local time.
-                                History starts in 2021; air quality in Aug 2022;
-                                chance of rain only in May 2024. Tap Refresh on
-                                existing weather questions.
+                                Set it to replay a past game: weather questions
+                                use that hour, in the play area&apos;s local
+                                time. History starts in 2021; air quality in Aug
+                                2022; chance of rain only in May 2024. Tap
+                                Refresh on existing weather questions.
                             </p>
                             <Separator className="bg-slate-300 w-[280px]" />
                             <Label>Default Unit</Label>
