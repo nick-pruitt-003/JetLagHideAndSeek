@@ -105,7 +105,6 @@ import {
     currentCancelEpoch,
     wasCancelledSince,
 } from "@/maps/api/cache";
-import osmtogeojson from "@/maps/api/osm-to-geojson";
 import {
     applyQuestionFilters,
     buildBusHubComplexes,
@@ -127,6 +126,7 @@ import {
     safeUnion,
     stationsSignature,
 } from "@/maps/geo-utils";
+import { asStationPoints } from "@/maps/geo-utils/stationPoints";
 import {
     hasTrainsThatDay,
     TRAIN_DATA_DATE,
@@ -691,8 +691,7 @@ export const ZoneSidebar = () => {
                             // one.
                             true,
                         );
-                        // @ts-expect-error osmtogeojson always defines properties with an "id" string
-                        places = osmtogeojson(fetched).features;
+                        places = asStationPoints(fetched);
                         clearTimeout(slowTimer);
                         if (superseded()) return;
                         // Each station type is its own query; one can fail
