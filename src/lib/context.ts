@@ -231,7 +231,9 @@ export const displayHidingZones = persistentAtom<boolean>(
 );
 export const displayHidingZonesOptions = persistentAtom<string[]>(
     gameKey("displayHidingZonesOptions"),
-    ["[railway=station]"],
+    // Halts are small stations (Italy's Vietri sul Mare, Germany's
+    // Haltepunkte), so they count as hiding zones by default.
+    ["[railway=station]", "[railway=halt]"],
     {
         encode: JSON.stringify,
         decode: JSON.parse,

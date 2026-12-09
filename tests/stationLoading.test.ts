@@ -513,3 +513,88 @@ describe("unusable answers sent with status 200", () => {
         expect(await (await cacheFetch(url)).json()).toEqual({ fresh: true });
     });
 });
+
+describe("findPlacesInZone with several place types", () => {
+    beforeEach(() => {
+        vi.useFakeTimers();
+        vi.resetModules();
+    });
+    afterEach(() => {
+        vi.useRealTimers();
+        vi.unstubAllGlobals();
+    });
+
+    const run = async (haltsFail: boolean) => {
+        vi.stubGlobal("caches", {
+            open: async () => ({
+                match: async () => undefined,
+                put: async () => {},
+                delete: async () => true,
+            }),
+        });
+        const queries: string[] = [];
+        vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+            const text = decodeURIComponent(
+                String(init?.body ?? url).replace(/\+/g, " "),
+            );
+            queries.push(text);
+            if (text.includes("railway=halt")) {
+                return haltsFail
+                    ? Response.json({
+                          elements: [],
+                          remark: "runtime error: Query timed out",
+                      })
+                    : Response.json({
+                          elements: [
+                              { type: "node", id: 2 },
+                              { type: "node", id: 3 },
+                          ],
+                      });
+            }
+            return Response.json({
+                elements: [
+                    { type: "node", id: 1 },
+                    { type: "node", id: 2 },
+                ],
+            });
+        });
+        const { findPlacesInZone } = await import("@/maps/api/overpass");
+        const { polyGeoJSON, additionalMapGeoLocations } =
+            await import("@/lib/context");
+        polyGeoJSON.set(null);
+        additionalMapGeoLocations.set([]);
+        const result = findPlacesInZone(
+            "[railway=station]",
+            undefined,
+            "nwr",
+            "center",
+            ["[railway=halt]"],
+            240,
+            true,
+        );
+        await vi.advanceTimersByTimeAsync(60_000);
+        return { data: await result, queries };
+    };
+
+    it("asks for each type on its own and merges the answers", async () => {
+        const { data, queries } = await run(false);
+        expect(data.elements.map((e) => e.id).sort()).toEqual([1, 2, 3]);
+        expect(data.remark).toBeUndefined();
+        expect(queries.some((q) => q.includes("railway=station"))).toBe(true);
+        expect(
+            queries.every(
+                (q) =>
+                    !(
+                        q.includes("railway=station") &&
+                        q.includes("railway=halt")
+                    ),
+            ),
+        ).toBe(true);
+    });
+
+    it("keeps what loaded and says when a type failed", async () => {
+        const { data } = await run(true);
+        expect(data.elements.map((e) => e.id).sort()).toEqual([1, 2]);
+        expect(data.remark).toMatch(/^runtime error/);
+    });
+});

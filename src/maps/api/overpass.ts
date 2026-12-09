@@ -1830,6 +1830,52 @@ out ${outType};
             data = loadingText
                 ? await toast.promise(runSplit(), { pending: loadingText })
                 : await runSplit();
+        } else if (alternatives.length > 0) {
+            // One query per place type: a country-sized area with several
+            // types (stations + halts + ferries in Italy) runs ~100 s as one
+            // query, past mirror gateway timeouts. Each part is also cached
+            // on its own, so adding a type later fetches only that type.
+            const relationToAreaBlocks = allLocations
+                .map(
+                    (loc, idx) =>
+                        `relation(${loc.properties.osm_id});map_to_area->.region${idx};`,
+                )
+                .join("\n");
+            const queries = [filter, ...alternatives].map(
+                (f) => `
+${jsonHeader};
+${relationToAreaBlocks}
+(
+${allLocations.map((_, idx) => `${searchType}${f}(area.region${idx});`).join("\n")}
+);
+out ${outType};
+`,
+            );
+            const runParts = async () => {
+                const epoch = currentCancelEpoch();
+                const elements: any[] = [];
+                let remark: string | undefined;
+                for (let i = 0; i < queries.length; i++) {
+                    if (i > 0)
+                        await delayUnlessCancelled(MULTI_AREA_CHUNK_GAP_MS);
+                    if (wasCancelledSince(epoch)) break;
+                    const part = await getOverpassData(
+                        queries[i]!,
+                        undefined,
+                        CacheType.ZONE_CACHE,
+                        0,
+                        epoch,
+                    );
+                    elements.push(...(part.elements ?? []));
+                    // Keep a failed part's remark, so callers know the
+                    // result is incomplete rather than empty.
+                    remark ??= (part as { remark?: string }).remark;
+                }
+                return { elements: dedupeOsmElements(elements), remark };
+            };
+            data = loadingText
+                ? await toast.promise(runParts(), { pending: loadingText })
+                : await runParts();
         } else {
             const relationToAreaBlocks = allLocations
                 .map((loc, idx) => {

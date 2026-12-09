@@ -678,24 +678,34 @@ export const ZoneSidebar = () => {
                                 ),
                             SLOW_STATIONS_MS,
                         );
+                        const fetched = await findPlacesInZone(
+                            stationOptions[0],
+                            "Finding stations. This may take a while. Do not press any buttons while this is processing. Don't worry, it will be cached.",
+                            "nwr",
+                            "center",
+                            stationOptions.slice(1),
+                            240,
+                            // Don't clip to the playable territory: until
+                            // the map redraws, that can still describe the
+                            // previous area. Phase B culls to the current
+                            // one.
+                            true,
+                        );
                         // @ts-expect-error osmtogeojson always defines properties with an "id" string
-                        places = osmtogeojson(
-                            await findPlacesInZone(
-                                stationOptions[0],
-                                "Finding stations. This may take a while. Do not press any buttons while this is processing. Don't worry, it will be cached.",
-                                "nwr",
-                                "center",
-                                stationOptions.slice(1),
-                                240,
-                                // Don't clip to the playable territory: until
-                                // the map redraws, that can still describe the
-                                // previous area. Phase B culls to the current
-                                // one.
-                                true,
-                            ),
-                        ).features;
+                        places = osmtogeojson(fetched).features;
                         clearTimeout(slowTimer);
                         if (superseded()) return;
+                        // Each station type is its own query; one can fail
+                        // while the rest load.
+                        if (
+                            places.length > 0 &&
+                            fetched.remark?.startsWith("runtime error")
+                        ) {
+                            toast.warning(
+                                "Some station types didn't load (the map servers are busy). Refresh the hiding zones to retry; what did load is cached.",
+                                { toastId: "stations-partial" },
+                            );
+                        }
                         // The query ignores holes in drawn areas.
                         const drawn = areaAtStart.drawn;
                         if (drawn) {

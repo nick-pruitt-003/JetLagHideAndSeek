@@ -587,7 +587,8 @@ export const hiderifyMatching = async (question: MatchingQuestion) => {
 
         const places = osmtogeojson(
             await findPlacesInZone(
-                "[railway=station]",
+                // Halts too: they're hiding zones by default.
+                '["railway"~"^(station|halt)$"]',
                 "Finding train stations. This may take a while. Do not press any buttons while this is processing. Don't worry, it will be cached.",
                 "node",
             ),
