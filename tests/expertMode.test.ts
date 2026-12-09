@@ -20,6 +20,7 @@ import {
 import {
     hiderifyWeather,
     interpolateWeather,
+    weatherMomentFor,
     weatherRegion,
     weatherSampleGrid,
     weatherThreshold,
@@ -181,6 +182,26 @@ describe("weather questions", () => {
         expect(grid[8]![1]).toBeGreaterThan(41);
     });
 
+    it("uses a question's own time asked over the Options time", () => {
+        expect(weatherMomentFor({ askedAt: null }, null)).toBeNull();
+        expect(weatherMomentFor({ askedAt: null }, "2024-06-15T07:00")).toBe(
+            "2024-06-15T07:00",
+        );
+        expect(
+            weatherMomentFor(
+                { askedAt: "2024-06-15T12:30" },
+                "2024-06-15T07:00",
+            ),
+        ).toBe("2024-06-15T12:30");
+        // Safari's seconds are dropped; a half-typed time falls back.
+        expect(weatherMomentFor({ askedAt: "2024-06-15T12:30:00" }, null)).toBe(
+            "2024-06-15T12:30",
+        );
+        expect(
+            weatherMomentFor({ askedAt: "2024-06" }, "2024-06-15T07:00"),
+        ).toBe("2024-06-15T07:00");
+    });
+
     // Temperature rising west → east across a 1°×1° box.
     const question = (
         seekerValue: number,
@@ -204,6 +225,7 @@ describe("weather questions", () => {
             samples,
             fetchedAt: null,
             asOf: null,
+            askedAt: null,
         };
     };
 

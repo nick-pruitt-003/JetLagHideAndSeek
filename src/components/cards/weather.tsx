@@ -12,7 +12,7 @@ import {
 } from "@/components/cards/shared";
 import { LatitudeLongitude } from "@/components/LatLngPicker";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Input, RawInput } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import {
@@ -29,11 +29,13 @@ import {
 } from "@/lib/context";
 import {
     describeWeatherMoment as showMoment,
+    normalizeWeatherMoment,
     WEATHER_METRIC_LABELS,
     weatherMetricUnit,
 } from "@/maps/api/weather";
 import {
     sampleWeather,
+    weatherMomentFor,
     weatherThreshold,
     weatherUnitSystem,
 } from "@/maps/questions/weather";
@@ -73,6 +75,27 @@ export const WeatherQuestionComponent = ({
             setFetching(false);
         }
     }, [data]);
+
+    // Typing a time fires a change per field (hour, minute…), so wait for
+    // a pause before fetching.
+    const [askedDraft, setAskedDraft] = React.useState(data.askedAt ?? "");
+    const askedTimer = React.useRef<ReturnType<typeof setTimeout>>(undefined);
+    React.useEffect(() => () => clearTimeout(askedTimer.current), []);
+    // Follow changes from elsewhere (a loaded game, another device).
+    React.useEffect(() => {
+        setAskedDraft((draft) =>
+            normalizeWeatherMoment(draft) === data.askedAt
+                ? draft
+                : (data.askedAt ?? ""),
+        );
+    }, [data.askedAt]);
+    const setAskedAt = (at: string | null) => {
+        data.askedAt = at;
+        questionModified();
+        clearTimeout(askedTimer.current);
+        askedTimer.current = setTimeout(() => void refresh(), 800);
+    };
+    const effectiveAt = weatherMomentFor(data, $weatherAt);
 
     // A new question samples the weather once, as soon as it is added.
     const autoFetched = React.useRef(false);
@@ -126,6 +149,53 @@ export const WeatherQuestionComponent = ({
             <SidebarMenuItem
                 className={`${MENU_ITEM_CLASSNAME} flex-col items-stretch gap-1.5`}
             >
+                <Label
+                    className="font-semibold"
+                    htmlFor={`asked-${questionKey}`}
+                >
+                    Time asked
+                </Label>
+                <div className="flex flex-row gap-2">
+                    <RawInput
+                        type="datetime-local"
+                        id={`asked-${questionKey}`}
+                        className="[color-scheme:dark] rounded-md p-2"
+                        value={askedDraft}
+                        placeholder={$weatherAt ?? ""}
+                        onChange={(e) => {
+                            setAskedDraft(e.target.value);
+                            const at = normalizeWeatherMoment(e.target.value);
+                            if (at) setAskedAt(at);
+                            else if (
+                                !e.target.value &&
+                                !e.target.validity.badInput
+                            )
+                                setAskedAt(null);
+                        }}
+                        disabled={locked}
+                    />
+                    <Button
+                        variant="outline"
+                        onClick={() => {
+                            setAskedDraft("");
+                            setAskedAt(null);
+                        }}
+                        disabled={locked || !data.askedAt}
+                    >
+                        Clear
+                    </Button>
+                </div>
+                <p className="text-xs text-muted-foreground leading-tight">
+                    {data.askedAt
+                        ? "This question's own time, local to the play area."
+                        : $weatherAt
+                          ? `Blank: uses Options (${showMoment($weatherAt)}).`
+                          : "Blank: uses Options (the weather right now)."}
+                </p>
+            </SidebarMenuItem>
+            <SidebarMenuItem
+                className={`${MENU_ITEM_CLASSNAME} flex-col items-stretch gap-1.5`}
+            >
                 <Label className="font-semibold">
                     Seekers&apos; {WEATHER_METRIC_LABELS[data.metric]} ({unit})
                 </Label>
@@ -164,15 +234,17 @@ export const WeatherQuestionComponent = ({
                     weather is coarse (a few km), so treat small-game results as
                     rough.
                 </p>
-                {data.fetchedAt && (data.asOf ?? null) !== $weatherAt && (
-                    <p className="text-xs text-orange-500 leading-tight">
-                        Options is set to{" "}
-                        {$weatherAt
-                            ? `${showMoment($weatherAt)}`
-                            : "the weather right now"}
-                        . Tap Refresh to use it.
-                    </p>
-                )}
+                {data.fetchedAt &&
+                    !fetching &&
+                    (data.asOf ?? null) !== effectiveAt && (
+                        <p className="text-xs text-orange-500 leading-tight">
+                            {data.askedAt ? "Time asked" : "Options"} is set to{" "}
+                            {effectiveAt
+                                ? showMoment(effectiveAt)
+                                : "the weather right now"}
+                            . Tap Refresh to use it.
+                        </p>
+                    )}
             </SidebarMenuItem>
             <ResultRow>
                 <ToggleGroup

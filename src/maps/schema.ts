@@ -478,6 +478,12 @@ const weatherQuestionSchema = ordinaryBaseQuestionSchema.extend({
      * for the weather when they were fetched.
      */
     asOf: z.string().nullable().default(null),
+    /**
+     * When this question was asked ("YYYY-MM-DDTHH:mm", local), for
+     * replaying a game whose questions came hours apart. Null uses the
+     * weather time in Options.
+     */
+    askedAt: z.string().nullable().default(null),
 });
 
 export const questionSchema = z.union([

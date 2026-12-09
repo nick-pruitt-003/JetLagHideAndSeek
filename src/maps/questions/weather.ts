@@ -62,6 +62,17 @@ const territoryBbox = (): [number, number, number, number] | null => {
 };
 
 /**
+ * The moment a question's weather should show: its own time asked if set,
+ * else the Options time; null for the weather right now.
+ */
+export const weatherMomentFor = (
+    question: Pick<WeatherQuestion, "askedAt">,
+    optionsAt: string | null,
+) =>
+    normalizeWeatherMoment(question.askedAt) ??
+    normalizeWeatherMoment(optionsAt);
+
+/**
  * Samples the question's metric over the territory plus the seekers' pin,
  * and stores the snapshot on the question. Throws when Open-Meteo fails.
  */
@@ -81,7 +92,7 @@ export const sampleWeather = async (
     // The pin can be dragged while the request is in flight; tie the
     // reading to where it was actually taken.
     const askedAt: [number, number] = [question.lng, question.lat];
-    const at = normalizeWeatherMoment(weatherAt.get());
+    const at = weatherMomentFor(question, weatherAt.get());
     const values = await fetchWeatherValues(
         question.metric,
         [...grid, askedAt],
