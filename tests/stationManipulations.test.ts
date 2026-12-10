@@ -275,3 +275,27 @@ describe("checkIfStationsShareZones", () => {
         expect(result).toBe(false);
     });
 });
+
+describe("mergeDuplicateStation with similar names", () => {
+    const at = (id: string, name: string, lng: number, lat: number) =>
+        ({
+            type: "Feature",
+            geometry: { type: "Point", coordinates: [lng, lat] },
+            properties: { id, name },
+        }) as StationPlace;
+
+    it("never drops a station whose name another name contains", () => {
+        // Manhattan's three 103rd Streets, ~0.4-1 mi apart (not one zone at
+        // 0.25 mi), with Queens' "103rd Street-Corona Plaza" in between.
+        const places = [
+            at("1", "103rd Street", -73.9684, 40.7994),
+            at("4-6", "103rd Street", -73.9475, 40.7906),
+            at("corona", "103rd Street-Corona Plaza", -73.8627, 40.7499),
+            at("b-c", "103rd Street", -73.9615, 40.7961),
+        ];
+        const ids = mergeDuplicateStation(places, 0.25, "miles")
+            .map((p) => p.properties.id)
+            .sort();
+        expect(ids).toEqual(["1", "4-6", "b-c", "corona"]);
+    });
+});

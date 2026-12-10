@@ -14,70 +14,30 @@ export function mergeDuplicateStation(
     radius: number,
     units: turf.Units,
 ): StationPlace[] {
-    const grouped = new Map<string, any[]>();
-    // 1. Group by name
+    // Groups per name. A station joins the first same-named group whose
+    // every member shares a zone with it, else starts a new group. (Keys
+    // used to be built as "name#N" by scanning for keys that *contain* the
+    // name, so "103rd Street-Corona Plaza" could reset N and a new group
+    // overwrote an existing one, silently dropping a station.)
+    const byName = new Map<string, StationPlace[][]>();
     for (const place of places) {
         const name = place.properties.name ?? "";
-        // Check if the group already exist, if not add a new group entry.
-        if (!grouped.has(name)) {
-            grouped.set(name, [place]);
-        } else {
-            // group already exist, need to check all groups and all members if their zones are shared
-            let placeAdded = false;
-            for (const group of grouped) {
-                // check all groups
-                const groupValues = group[1];
-
-                // if the name matches the first group members name, check all members
-                if (groupValues[0].properties.name == name) {
-                    let shareZones: boolean = false;
-                    for (const groupPlace of groupValues) {
-                        const station1: Location = {
-                            coordinates: place.geometry.coordinates,
-                        };
-                        const station2: Location = {
-                            coordinates: groupPlace.geometry.coordinates,
-                        };
-                        shareZones = checkIfStationsShareZones(
-                            station1,
-                            station2,
-                            radius,
-                            units,
-                        );
-                        if (!shareZones) {
-                            // new zone does not overlap with a station, leave early
-                            break;
-                        }
-                    }
-                    if (shareZones) {
-                        // add to group if all stations share the zone
-                        groupValues.push(place);
-                        placeAdded = true;
-                        break; // leave group search, as the new place is already added
-                    }
-                }
-            }
-
-            if (!placeAdded) {
-                // if we arrive here, we need to make a new group with a unique key
-
-                // searching for all groups containing the station name to find latest index
-                const matches = Array.from(grouped.entries()).filter(
-                    ([key]) => typeof key === "string" && key.includes(name),
-                );
-                const lastGroup = matches.at(-1); // last group has the latest index
-                let lastKey = "0";
-                if (lastGroup) {
-                    lastKey = lastGroup[0];
-                }
-                const lastIdx = Number(lastKey.split("#")[1] ?? "0");
-                const nextIdx = lastIdx + 1;
-                const key: string = name + "#" + nextIdx.toString();
-                // New key example: "Station Name#1"
-                grouped.set(key, [place]);
-            }
-        }
+        const groups = byName.get(name) ?? [];
+        byName.set(name, groups);
+        const home = groups.find((group) =>
+            group.every((member) =>
+                checkIfStationsShareZones(
+                    { coordinates: place.geometry.coordinates },
+                    { coordinates: member.geometry.coordinates },
+                    radius,
+                    units,
+                ),
+            ),
+        );
+        if (home) home.push(place);
+        else groups.push([place]);
     }
+    const grouped = [...byName.values()].flat();
 
     // 2. Compute central point per group
     const merged: any[] = [];
